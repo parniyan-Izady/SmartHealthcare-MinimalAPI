@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SmartHealthcare.Application.Common.Interfaces;
 using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Application.Services;
+using SmartHealthcare.Infrastructure.Identity;
 using SmartHealthcare.Infrastructure.Persistence.AdoNet;
 using SmartHealthcare.Infrastructure.Persistence.DbContext;
 using SmartHealthcare.Infrastructure.Persistence.Repositories;
@@ -24,10 +26,24 @@ public static class DependencyInjection
 
         services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
 
+        // ASP.NET Core Identity Registration
+        services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
+        {
+            options.Password.RequireDigit = true;
+            options.Password.RequireLowercase = true;
+            options.Password.RequireNonAlphanumeric = false;
+            options.Password.RequireUppercase = false;
+            options.Password.RequiredLength = 6;
+            options.User.RequireUniqueEmail = true;
+        })
+        .AddEntityFrameworkStores<ApplicationDbContext>()
+        .AddDefaultTokenProviders();
+
+        services.AddScoped<IIdentityService, IdentityService>();
+
         // Repositories & Unit Of Work
         services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
         services.AddScoped<IUnitOfWork, UnitOfWork>();
-        services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IPatientRepository, PatientRepository>();
         services.AddScoped<IDoctorRepository, DoctorRepository>();
         services.AddScoped<IAppointmentRepository, AppointmentRepository>();
@@ -38,7 +54,6 @@ public static class DependencyInjection
         services.AddScoped<IPatientReportService, AdoPatientReportService>();
 
         // Security & JWT
-        services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
 
         return services;

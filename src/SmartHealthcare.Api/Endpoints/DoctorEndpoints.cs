@@ -113,8 +113,8 @@ public static class DoctorEndpoints
             CreateDoctorRequest request,
             IValidator<CreateDoctorRequest> validator,
             IDoctorRepository doctorRepository,
-            IUserRepository userRepository,
-            IPasswordHasher passwordHasher,
+            IIdentityService identityService,
+            IApplicationDbContext dbContext,
             IUnitOfWork unitOfWork,
             CancellationToken ct) =>
         {
@@ -124,21 +124,21 @@ public static class DoctorEndpoints
                 return Results.ValidationProblem(validationResult.ToDictionary());
             }
 
-            var existingUser = await userRepository.GetByEmailAsync(request.Email, ct);
-            if (existingUser is not null)
-            {
-                return Results.Conflict(new { message = "User with this email already exists." });
-            }
-
             var existingDoctor = await doctorRepository.GetByLicenseNumberAsync(request.MedicalLicenseNumber, ct);
             if (existingDoctor is not null)
             {
                 return Results.Conflict(new { message = "Doctor with this medical license number already exists." });
             }
 
-            string passwordHash = passwordHasher.HashPassword(request.Password);
-            var user = new User(request.FirstName, request.LastName, request.Email, passwordHash, UserRole.Doctor);
-            await userRepository.AddAsync(user, ct);
+            var (succeeded, identityUserId, errors) = await identityService.CreateIdentityUserAsync(request.Email, request.Password, ct);
+            if (!succeeded)
+            {
+                var errorMsg = string.Join(", ", errors);
+                return Results.BadRequest(new { message = $"Failed to create user: {errorMsg}" });
+            }
+
+            var user = new User(request.FirstName, request.LastName, request.Email, UserRole.Doctor, identityUserId);
+            dbContext.Users.Add(user);
 
             var doctor = new Doctor(user.Id, request.MedicalLicenseNumber, request.MedicalSpecialty, request.ConsultationFee, request.OfficeAddress);
             await doctorRepository.AddAsync(doctor, ct);

@@ -15,20 +15,24 @@ builder.Services.AddInfrastructureServices(builder.Configuration);
 
 // Add JWT Authentication
 var jwtSecret = builder.Configuration["JwtSettings:Secret"] ?? "SuperSecretKeyForSmartHealthcareCleanArchitecture2026!";
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
     {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["JwtSettings:Issuer"] ?? "SmartHealthcare",
-            ValidAudience = builder.Configuration["JwtSettings:Audience"] ?? "SmartHealthcareClient",
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
-        };
-    });
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = builder.Configuration["JwtSettings:Issuer"] ?? "SmartHealthcare",
+        ValidAudience = builder.Configuration["JwtSettings:Audience"] ?? "SmartHealthcareClient",
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
+    };
+});
 
 builder.Services.AddAuthorization();
 
@@ -56,5 +60,8 @@ app.UseAuthorization();
 // Minimal API Endpoint Mapping
 app.MapAuthEndpoints();
 app.MapPatientEndpoints();
+app.MapDoctorEndpoints();
+app.MapAppointmentEndpoints();
 
 app.Run();
+

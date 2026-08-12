@@ -1,58 +1,77 @@
-using AutoMapper;
+using Microsoft.EntityFrameworkCore;
 using SmartHealthcare.Application.Common.Interfaces;
 using SmartHealthcare.Application.DTOs;
-using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Domain.Entities;
 using SmartHealthcare.Domain.Exceptions;
 
 namespace SmartHealthcare.Application.Services;
 
+// Orchestrates the authentication flow across Identity, Domain, and JWT services.
 public class AuthService : IAuthService
 {
-    private readonly IUserRepository _userRepository;
-    private readonly IPasswordHasher _passwordHasher;
+    private readonly IIdentityService _identityService;
+    private readonly IApplicationDbContext _dbContext;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
-    private readonly IUnitOfWork _unitOfWork;
 
-    public AuthService(
-        IUserRepository userRepository, 
-        IPasswordHasher passwordHasher, 
-        IJwtTokenGenerator jwtTokenGenerator, 
-        IUnitOfWork unitOfWork)
+    public AuthService(IIdentityService identityService, IApplicationDbContext dbContext, IJwtTokenGenerator jwtTokenGenerator)
     {
-        _userRepository = userRepository;
-        _passwordHasher = passwordHasher;
+        _identityService = identityService;
+        _dbContext = dbContext;
         _jwtTokenGenerator = jwtTokenGenerator;
-        _unitOfWork = unitOfWork;
     }
 
     public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
     {
-        var existingUser = await _userRepository.GetByEmailAsync(request.Email, cancellationToken);
+        var existingUser = await _dbContext.Users.FirstOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
         if (existingUser != null)
         {
             throw new DomainException($"Email '{request.Email}' is already registered.");
         }
 
-        var passwordHash = _passwordHasher.HashPassword(request.Password);
-        var user = new User(request.FirstName, request.LastName, request.Email, passwordHash, request.Role);
+        // Phase 1: Create Identity Security User
+        var (succeeded, identityUserId, errors) = await _identityService.CreateIdentityUserAsync(request.Email, request.Password, cancellationToken);
+        if (!succeeded)
+        {
+            var errorList = string.Join(", ", errors);
+            throw new DomainException($"User registration failed: {errorList}");
+        }
 
-        await _userRepository.AddAsync(user, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        // Phase 2: Create Domain User Entity
+        var domainUser = new User(request.FirstName, request.LastName, request.Email, request.Role, identityUserId);
 
-        var token = _jwtTokenGenerator.GenerateToken(user);
-        return new AuthResponse(user.Id, $"{user.FirstName} {user.LastName}", user.Email, user.Role.ToString(), token);
+        try
+        {
+            _dbContext.Users.Add(domainUser);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            // Compensation: Rollback Identity User on Domain save failure
+            await _identityService.DeleteIdentityUserAsync(identityUserId, cancellationToken);
+            throw new DomainException($"User registration failed during domain profile creation: {ex.Message}");
+        }
+
+        var token = _jwtTokenGenerator.GenerateToken(domainUser);
+        return new AuthResponse(domainUser.Id, $"{domainUser.FirstName} {domainUser.LastName}", domainUser.Email, domainUser.Role.ToString(), token);
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
-        var user = await _userRepository.GetByEmailAsync(request.Email, cancellationToken);
-        if (user == null || !_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
+        var (succeeded, identityUserId, errors) = await _identityService.ValidateUserCredentialsAsync(request.Email, request.Password, cancellationToken);
+        if (!succeeded)
         {
             throw new DomainException("Invalid email or password.");
         }
 
-        var token = _jwtTokenGenerator.GenerateToken(user);
-        return new AuthResponse(user.Id, $"{user.FirstName} {user.LastName}", user.Email, user.Role.ToString(), token);
+        var domainUser = await _dbContext.Users.FirstOrDefaultAsync(u => u.IdentityUserId == identityUserId, cancellationToken)
+            ?? await _dbContext.Users.FirstOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
+
+        if (domainUser == null)
+        {
+            throw new DomainException("User account profile not found.");
+        }
+
+        var token = _jwtTokenGenerator.GenerateToken(domainUser);
+        return new AuthResponse(domainUser.Id, $"{domainUser.FirstName} {domainUser.LastName}", domainUser.Email, domainUser.Role.ToString(), token);
     }
 }
