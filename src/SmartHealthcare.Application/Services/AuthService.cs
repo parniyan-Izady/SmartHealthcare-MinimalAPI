@@ -6,14 +6,16 @@ using SmartHealthcare.Domain.Exceptions;
 
 namespace SmartHealthcare.Application.Services;
 
-// Orchestrates the authentication flow across Identity, Domain, and JWT services.
 public class AuthService : IAuthService
 {
     private readonly IIdentityService _identityService;
     private readonly IApplicationDbContext _dbContext;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
 
-    public AuthService(IIdentityService identityService, IApplicationDbContext dbContext, IJwtTokenGenerator jwtTokenGenerator)
+    public AuthService(
+        IIdentityService identityService,
+        IApplicationDbContext dbContext,
+        IJwtTokenGenerator jwtTokenGenerator)
     {
         _identityService = identityService;
         _dbContext = dbContext;
