@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using SmartHealthcare.Application.Common.Interfaces;
 using SmartHealthcare.Infrastructure.Persistence.DbContext;
 
-namespace SmartHealthcare.Infrastructure.Persistence.Repositories;
+namespace SmartHealthcare.Infrastructure.Persistence.UnitOfWork;
 
 public class UnitOfWork : IUnitOfWork
 {
