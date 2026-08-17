@@ -9,6 +9,21 @@ public class PatientRepository : GenericRepository<Patient>, IPatientRepository
 {
     public PatientRepository(ApplicationDbContext dbContext) : base(dbContext) { }
 
+    public async Task<Patient?> GetWithDetailsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Patients
+            .Include(p => p.User)
+            .FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Patient>> GetAllWithDetailsAsync(CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Patients
+            .Include(p => p.User)
+            .Where(p => !p.IsDeleted)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<Patient?> GetByNationalCodeAsync(string nationalCode, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Patients

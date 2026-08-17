@@ -11,23 +11,28 @@ namespace SmartHealthcare.Application.Services;
 public class DoctorService : IDoctorService
 {
     private readonly IDoctorRepository _doctorRepository;
+    private readonly IUserRepository _userRepository;
     private readonly IIdentityService _identityService;
-    private readonly IApplicationDbContext _dbContext;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
+    private readonly ICacheService _cacheService;
+
+    private static readonly TimeSpan DoctorsCacheTtl = TimeSpan.FromMinutes(5);
 
     public DoctorService(
         IDoctorRepository doctorRepository,
+        IUserRepository userRepository,
         IIdentityService identityService,
-        IApplicationDbContext dbContext,
         IUnitOfWork unitOfWork,
-        IMapper mapper)
+        IMapper mapper,
+        ICacheService cacheService)
     {
         _doctorRepository = doctorRepository;
+        _userRepository = userRepository;
         _identityService = identityService;
-        _dbContext = dbContext;
         _unitOfWork = unitOfWork;
         _mapper = mapper;
+        _cacheService = cacheService;
     }
 
     public async Task<PagedResult<DoctorResponse>> GetPagedDoctorsAsync(
@@ -42,19 +47,36 @@ public class DoctorService : IDoctorService
     {
         int pageNumber = page > 0 ? page : 1;
         int size = pageSize > 0 ? pageSize : 10;
+        string effectiveSortBy = sortBy ?? "LastName";
+        string effectiveSortOrder = sortOrder ?? "asc";
 
+        string cacheKey = $"doctors:paged:spec_{specialty ?? "all"}:q_{searchTerm ?? "all"}:act_{isActive?.ToString() ?? "all"}:p_{pageNumber}:sz_{size}:sb_{effectiveSortBy}:so_{effectiveSortOrder}";
+
+        // 1. Check Cache (Cache-Aside: Try Cache first)
+        var cachedData = await _cacheService.GetAsync<PagedResult<DoctorResponse>>(cacheKey, cancellationToken);
+        if (cachedData is not null)
+        {
+            return cachedData;
+        }
+
+        // 2. Cache Miss: Fetch from SQL Server / Repository
         var (items, totalCount) = await _doctorRepository.GetPagedDoctorsAsync(
             specialty,
             searchTerm,
             isActive,
             pageNumber,
             size,
-            sortBy ?? "LastName",
-            sortOrder ?? "asc",
+            effectiveSortBy,
+            effectiveSortOrder,
             cancellationToken);
 
         var dtos = _mapper.Map<IReadOnlyList<DoctorResponse>>(items);
-        return new PagedResult<DoctorResponse>(dtos, totalCount, pageNumber, size);
+        var result = new PagedResult<DoctorResponse>(dtos, totalCount, pageNumber, size);
+
+        // 3. Store in Cache with TTL
+        await _cacheService.SetAsync(cacheKey, result, DoctorsCacheTtl, cancellationToken);
+
+        return result;
     }
 
     public async Task<IReadOnlyList<DoctorResponse>> SearchBySpecialtyAsync(
@@ -74,13 +96,22 @@ public class DoctorService : IDoctorService
         Guid id,
         CancellationToken cancellationToken = default)
     {
+        string cacheKey = $"doctors:id_{id}";
+        var cachedDoctor = await _cacheService.GetAsync<DoctorResponse>(cacheKey, cancellationToken);
+        if (cachedDoctor is not null)
+        {
+            return cachedDoctor;
+        }
+
         var doctor = await _doctorRepository.GetWithDetailsAsync(id, cancellationToken);
         if (doctor is null)
         {
             return null;
         }
 
-        return _mapper.Map<DoctorResponse>(doctor);
+        var response = _mapper.Map<DoctorResponse>(doctor);
+        await _cacheService.SetAsync(cacheKey, response, DoctorsCacheTtl, cancellationToken);
+        return response;
     }
 
     public async Task<DoctorResponse> CreateDoctorAsync(
@@ -103,12 +134,15 @@ public class DoctorService : IDoctorService
         try
         {
             var user = new User(request.FirstName, request.LastName, request.Email, UserRole.Doctor, identityUserId);
-            _dbContext.Users.Add(user);
+            await _userRepository.AddAsync(user, cancellationToken);
 
             var doctor = new Doctor(user.Id, request.MedicalLicenseNumber, request.MedicalSpecialty, request.ConsultationFee, request.OfficeAddress);
             await _doctorRepository.AddAsync(doctor, cancellationToken);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            // Invalidate default doctor list cache
+            await _cacheService.RemoveAsync("doctors:paged:spec_all:q_all:act_all:p_1:sz_10:sb_LastName:so_asc", cancellationToken);
 
             // Re-fetch or pass user details to mapper
             return _mapper.Map<DoctorResponse>(doctor);
@@ -148,6 +182,10 @@ public class DoctorService : IDoctorService
         _doctorRepository.Update(doctor);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
+        // Invalidate specific doctor cache & default list
+        await _cacheService.RemoveAsync($"doctors:id_{id}", cancellationToken);
+        await _cacheService.RemoveAsync("doctors:paged:spec_all:q_all:act_all:p_1:sz_10:sb_LastName:so_asc", cancellationToken);
+
         return _mapper.Map<DoctorResponse>(doctor);
     }
 
@@ -164,6 +202,10 @@ public class DoctorService : IDoctorService
         doctor.SoftDelete();
         _doctorRepository.Update(doctor);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // Invalidate specific doctor cache & default list
+        await _cacheService.RemoveAsync($"doctors:id_{id}", cancellationToken);
+        await _cacheService.RemoveAsync("doctors:paged:spec_all:q_all:act_all:p_1:sz_10:sb_LastName:so_asc", cancellationToken);
 
         return true;
     }

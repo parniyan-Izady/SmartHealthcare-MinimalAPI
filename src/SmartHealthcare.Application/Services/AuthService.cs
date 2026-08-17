@@ -1,6 +1,6 @@
-using Microsoft.EntityFrameworkCore;
 using SmartHealthcare.Application.Common.Interfaces;
 using SmartHealthcare.Application.DTOs;
+using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Domain.Entities;
 using SmartHealthcare.Domain.Exceptions;
 
@@ -9,23 +9,26 @@ namespace SmartHealthcare.Application.Services;
 public class AuthService : IAuthService
 {
     private readonly IIdentityService _identityService;
-    private readonly IApplicationDbContext _dbContext;
+    private readonly IUserRepository _userRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
 
     public AuthService(
         IIdentityService identityService,
-        IApplicationDbContext dbContext,
+        IUserRepository userRepository,
+        IUnitOfWork unitOfWork,
         IJwtTokenGenerator jwtTokenGenerator)
     {
         _identityService = identityService;
-        _dbContext = dbContext;
+        _userRepository = userRepository;
+        _unitOfWork = unitOfWork;
         _jwtTokenGenerator = jwtTokenGenerator;
     }
 
     public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
     {
-        var existingUser = await _dbContext.Users.FirstOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
-        if (existingUser != null)
+        var emailExists = await _userRepository.ExistsByEmailAsync(request.Email, cancellationToken);
+        if (emailExists)
         {
             throw new DomainException($"Email '{request.Email}' is already registered.");
         }
@@ -43,8 +46,8 @@ public class AuthService : IAuthService
 
         try
         {
-            _dbContext.Users.Add(domainUser);
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await _userRepository.AddAsync(domainUser, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex)
         {
@@ -65,8 +68,8 @@ public class AuthService : IAuthService
             throw new DomainException("Invalid email or password.");
         }
 
-        var domainUser = await _dbContext.Users.FirstOrDefaultAsync(u => u.IdentityUserId == identityUserId, cancellationToken)
-            ?? await _dbContext.Users.FirstOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
+        var domainUser = await _userRepository.GetByIdentityUserIdAsync(identityUserId.ToString(), cancellationToken)
+            ?? await _userRepository.GetByEmailAsync(request.Email, cancellationToken);
 
         if (domainUser == null)
         {

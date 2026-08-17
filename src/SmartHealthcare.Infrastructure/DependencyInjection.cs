@@ -6,6 +6,7 @@ using SmartHealthcare.Application.Common.Interfaces;
 using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Application.Services;
 using SmartHealthcare.Infrastructure.Identity;
+using SmartHealthcare.Infrastructure.Caching;
 using SmartHealthcare.Infrastructure.Persistence.UnitOfWork;
 using SmartHealthcare.Infrastructure.Persistence.AdoNet;
 using SmartHealthcare.Infrastructure.Persistence.DbContext;
@@ -45,6 +46,7 @@ public static class DependencyInjection
         // Repositories & Unit Of Work
         services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IPatientRepository, PatientRepository>();
         services.AddScoped<IDoctorRepository, DoctorRepository>();
         services.AddScoped<IAppointmentRepository, AppointmentRepository>();
@@ -56,6 +58,10 @@ public static class DependencyInjection
 
         // Security & JWT
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+
+        // Caching
+        services.AddMemoryCache();
+        services.AddSingleton<ICacheService, MemoryCacheService>();
 
         return services;
     }

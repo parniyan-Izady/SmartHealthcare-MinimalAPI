@@ -15,6 +15,11 @@ public record CreatePatientRequest(
     string? BloodGroup
 );
 
+public record UpdatePatientRequest(
+    string PhoneNumber,
+    string? MedicalInsuranceNumber
+);
+
 public record PatientResponse(
     Guid Id,
     Guid UserId,
