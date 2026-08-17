@@ -9,7 +9,7 @@ using SmartHealthcare.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add Services to Container
+/// Add Services to Container
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
 
@@ -64,4 +64,3 @@ app.MapDoctorEndpoints();
 app.MapAppointmentEndpoints();
 
 app.Run();
-
