@@ -1,6 +1,7 @@
 using FluentValidation;
 using SmartHealthcare.Application.DTOs;
 using SmartHealthcare.Application.Services;
+using SmartHealthcare.Domain.Constants;
 using SmartHealthcare.Domain.Exceptions;
 
 namespace SmartHealthcare.Api.Endpoints;
@@ -9,9 +10,9 @@ public static class AppointmentEndpoints
 {
     public static void MapAppointmentEndpoints(this IEndpointRouteBuilder routes)
     {
-        var group = routes.MapGroup("/api/v1/appointments").WithTags("Appointments").RequireAuthorization();
+        var group = routes.MapGroup("/api/v1/appointments").WithTags("Appointments");
 
-        // 1. GetAll (with pagination, filtering, sorting)
+        // 1. GetAll (with pagination, filtering, sorting - Authenticated)
         group.MapGet("/", async (
             Guid? doctorId,
             Guid? patientId,
@@ -38,9 +39,11 @@ public static class AppointmentEndpoints
                 ct);
 
             return Results.Ok(pagedResult);
-        }).WithName("GetAllAppointments");
+        })
+        .WithName("GetAllAppointments")
+        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated);
 
-        // 2. GetById
+        // 2. GetById (Authenticated)
         group.MapGet("/{id:guid}", async (
             Guid id,
             IAppointmentService appointmentService,
@@ -53,9 +56,11 @@ public static class AppointmentEndpoints
             }
 
             return Results.Ok(appointment);
-        }).WithName("GetAppointmentById");
+        })
+        .WithName("GetAppointmentById")
+        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated);
 
-        // 3. Book Appointment
+        // 3. Book Appointment (Patient, Receptionist, Admin)
         group.MapPost("/book", async (
             BookAppointmentRequest request,
             IValidator<BookAppointmentRequest> validator,
@@ -81,9 +86,11 @@ public static class AppointmentEndpoints
             {
                 return Results.BadRequest(new { message = ex.Message });
             }
-        }).WithName("BookAppointment");
+        })
+        .WithName("BookAppointment")
+        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated);
 
-        // 4. Cancel Appointment
+        // 4. Cancel Appointment (Patient, Doctor, Admin)
         group.MapPost("/{id:guid}/cancel", async (
             Guid id,
             CancelAppointmentRequest request,
@@ -104,9 +111,11 @@ public static class AppointmentEndpoints
             }
 
             return Results.Ok(new { message = "Appointment cancelled successfully.", appointmentId = id });
-        }).WithName("CancelAppointment");
+        })
+        .WithName("CancelAppointment")
+        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated);
 
-        // 5. Complete Appointment
+        // 5. Complete Appointment (Doctor or Admin only)
         group.MapPost("/{id:guid}/complete", async (
             Guid id,
             CompleteAppointmentRequest? request,
@@ -130,6 +139,8 @@ public static class AppointmentEndpoints
             }
 
             return Results.Ok(new { message = "Appointment completed successfully.", appointmentId = id });
-        }).WithName("CompleteAppointment");
+        })
+        .WithName("CompleteAppointment")
+        .RequireAuthorization(AuthorizationPolicies.RequireDoctorOrAdmin);
     }
 }

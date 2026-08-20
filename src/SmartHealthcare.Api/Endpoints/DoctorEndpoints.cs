@@ -1,6 +1,7 @@
 using FluentValidation;
 using SmartHealthcare.Application.DTOs;
 using SmartHealthcare.Application.Services;
+using SmartHealthcare.Domain.Constants;
 using SmartHealthcare.Domain.Exceptions;
 
 namespace SmartHealthcare.Api.Endpoints;
@@ -11,7 +12,7 @@ public static class DoctorEndpoints
     {
         var group = routes.MapGroup("/api/v1/doctors").WithTags("Doctors");
 
-        // 1. GetAll (with pagination, filtering, sorting)
+        // 1. GetAll (Publicly browsable or authenticated)
         group.MapGet("/", async (
             string? specialty,
             string? searchTerm,
@@ -36,7 +37,7 @@ public static class DoctorEndpoints
             return Results.Ok(pagedResult);
         }).WithName("GetAllDoctors");
 
-        // 2. SearchBySpecialty
+        // 2. SearchBySpecialty (Publicly browsable)
         group.MapGet("/search", async (
             string specialty,
             IDoctorService doctorService,
@@ -51,7 +52,7 @@ public static class DoctorEndpoints
             return Results.Ok(doctors);
         }).WithName("SearchDoctorsBySpecialty");
 
-        // 3. GetById
+        // 3. GetById (Publicly browsable)
         group.MapGet("/{id:guid}", async (
             Guid id,
             IDoctorService doctorService,
@@ -66,7 +67,7 @@ public static class DoctorEndpoints
             return Results.Ok(doctor);
         }).WithName("GetDoctorById");
 
-        // 4. Create
+        // 4. Create Doctor (Admin only)
         group.MapPost("/", async (
             CreateDoctorRequest request,
             IValidator<CreateDoctorRequest> validator,
@@ -88,9 +89,11 @@ public static class DoctorEndpoints
             {
                 return Results.BadRequest(new { message = ex.Message });
             }
-        }).WithName("CreateDoctor").RequireAuthorization();
+        })
+        .WithName("CreateDoctor")
+        .RequireAuthorization(AuthorizationPolicies.RequireAdmin);
 
-        // 5. Update
+        // 5. Update Doctor Profile (Doctor or Admin)
         group.MapPut("/{id:guid}", async (
             Guid id,
             UpdateDoctorRequest request,
@@ -111,9 +114,11 @@ public static class DoctorEndpoints
             }
 
             return Results.Ok(response);
-        }).WithName("UpdateDoctor").RequireAuthorization();
+        })
+        .WithName("UpdateDoctor")
+        .RequireAuthorization(AuthorizationPolicies.RequireDoctorOrAdmin);
 
-        // 6. Delete (Soft delete)
+        // 6. Delete Doctor (Admin only)
         group.MapDelete("/{id:guid}", async (
             Guid id,
             IDoctorService doctorService,
@@ -126,6 +131,8 @@ public static class DoctorEndpoints
             }
 
             return Results.NoContent();
-        }).WithName("DeleteDoctor").RequireAuthorization();
+        })
+        .WithName("DeleteDoctor")
+        .RequireAuthorization(AuthorizationPolicies.RequireAdmin);
     }
 }

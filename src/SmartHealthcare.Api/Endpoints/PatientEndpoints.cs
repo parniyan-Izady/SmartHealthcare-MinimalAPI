@@ -1,6 +1,7 @@
 using FluentValidation;
 using SmartHealthcare.Application.DTOs;
 using SmartHealthcare.Application.Services;
+using SmartHealthcare.Domain.Constants;
 using SmartHealthcare.Domain.Exceptions;
 
 namespace SmartHealthcare.Api.Endpoints;
@@ -9,16 +10,18 @@ public static class PatientEndpoints
 {
     public static void MapPatientEndpoints(this IEndpointRouteBuilder routes)
     {
-        var group = routes.MapGroup("/api/v1/patients").WithTags("Patients").RequireAuthorization();
+        var group = routes.MapGroup("/api/v1/patients").WithTags("Patients");
 
-        // 1. GetAll
+        // 1. GetAll (Doctors, Nurses, Receptionists, Admins)
         group.MapGet("/", async (IPatientService patientService, CancellationToken ct) =>
         {
             var patients = await patientService.GetAllPatientsAsync(ct);
             return Results.Ok(patients);
-        }).WithName("GetAllPatients");
+        })
+        .WithName("GetAllPatients")
+        .RequireAuthorization(AuthorizationPolicies.RequireStaff);
 
-        // 2. GetById
+        // 2. GetById (Patients, Doctors, Admins)
         group.MapGet("/{id:guid}", async (Guid id, IPatientService patientService, CancellationToken ct) =>
         {
             var patient = await patientService.GetPatientByIdAsync(id, ct);
@@ -28,9 +31,11 @@ public static class PatientEndpoints
             }
 
             return Results.Ok(patient);
-        }).WithName("GetPatientById");
+        })
+        .WithName("GetPatientById")
+        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated);
 
-        // 3. GetByNationalCode
+        // 3. GetByNationalCode (Staff & Admin)
         group.MapGet("/national-code/{nationalCode}", async (string nationalCode, IPatientService patientService, CancellationToken ct) =>
         {
             var patient = await patientService.GetPatientByNationalCodeAsync(nationalCode, ct);
@@ -40,9 +45,11 @@ public static class PatientEndpoints
             }
 
             return Results.Ok(patient);
-        }).WithName("GetPatientByNationalCode");
+        })
+        .WithName("GetPatientByNationalCode")
+        .RequireAuthorization(AuthorizationPolicies.RequireStaff);
 
-        // 4. Create
+        // 4. Create Patient (Patient registration / Receptionist / Admin)
         group.MapPost("/", async (
             CreatePatientRequest request,
             IValidator<CreatePatientRequest> validator,
@@ -64,9 +71,11 @@ public static class PatientEndpoints
             {
                 return Results.BadRequest(new { message = ex.Message });
             }
-        }).WithName("CreatePatient");
+        })
+        .WithName("CreatePatient")
+        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated);
 
-        // 5. Update
+        // 5. Update Patient (Patient self-update, Receptionist, Admin)
         group.MapPut("/{id:guid}", async (
             Guid id,
             UpdatePatientRequest request,
@@ -87,9 +96,11 @@ public static class PatientEndpoints
             }
 
             return Results.Ok(response);
-        }).WithName("UpdatePatient");
+        })
+        .WithName("UpdatePatient")
+        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated);
 
-        // 6. Delete
+        // 6. Delete Patient (Admin only)
         group.MapDelete("/{id:guid}", async (Guid id, IPatientService patientService, CancellationToken ct) =>
         {
             bool deleted = await patientService.DeletePatientAsync(id, ct);
@@ -99,14 +110,18 @@ public static class PatientEndpoints
             }
 
             return Results.NoContent();
-        }).WithName("DeletePatient");
+        })
+        .WithName("DeletePatient")
+        .RequireAuthorization(AuthorizationPolicies.RequireAdmin);
 
-        // 7. ADO.NET High-Performance Report
+        // 7. ADO.NET High-Performance Report (Doctor, Admin)
         group.MapGet("/reports/ado", async (IPatientReportService reportService, CancellationToken ct) =>
         {
             var report = await reportService.GetHighPerformancePatientReportAsync(ct);
             return Results.Ok(report);
-        }).WithName("GetAdoPatientReport");
+        })
+        .WithName("GetAdoPatientReport")
+        .RequireAuthorization(AuthorizationPolicies.RequireDoctorOrAdmin);
     }
 }
 
