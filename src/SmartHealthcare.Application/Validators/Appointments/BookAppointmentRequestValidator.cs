@@ -14,19 +14,3 @@ public class BookAppointmentRequestValidator : AbstractValidator<BookAppointment
         RuleFor(x => x.ReasonForVisit).MaximumLength(500);
     }
 }
-
-public class CancelAppointmentRequestValidator : AbstractValidator<CancelAppointmentRequest>
-{
-    public CancelAppointmentRequestValidator()
-    {
-        RuleFor(x => x.Reason).NotEmpty().MaximumLength(250);
-    }
-}
-
-public class CompleteAppointmentRequestValidator : AbstractValidator<CompleteAppointmentRequest>
-{
-    public CompleteAppointmentRequestValidator()
-    {
-        RuleFor(x => x.Notes).MaximumLength(1000);
-    }
-}

@@ -18,12 +18,3 @@ public class CreatePatientRequestValidator : AbstractValidator<CreatePatientRequ
         RuleFor(x => x.BloodGroup).MaximumLength(10);
     }
 }
-
-public class UpdatePatientRequestValidator : AbstractValidator<UpdatePatientRequest>
-{
-    public UpdatePatientRequestValidator()
-    {
-        RuleFor(x => x.PhoneNumber).NotEmpty().MaximumLength(20);
-        RuleFor(x => x.MedicalInsuranceNumber).MaximumLength(50);
-    }
-}

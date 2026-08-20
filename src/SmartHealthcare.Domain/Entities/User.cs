@@ -30,12 +30,12 @@ public class User : BaseEntity
     {
         FirstName = firstName;
         LastName = lastName;
-        UpdatedAtUtc = DateTime.UtcNow;
+        MarkUpdated();
     }
 
     public void SetActiveStatus(bool isActive)
     {
         IsActive = isActive;
-        UpdatedAtUtc = DateTime.UtcNow;
+        MarkUpdated();
     }
 }
