@@ -18,17 +18,6 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-
-        modelBuilder.Entity<User>(builder =>
-        {
-            builder.ToTable("Users");
-            builder.HasKey(u => u.Id);
-            builder.HasOne<ApplicationUser>()
-                   .WithOne()
-                   .HasForeignKey<User>(u => u.IdentityUserId)
-                   .OnDelete(DeleteBehavior.Restrict);
-        });
-
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
     }
 }

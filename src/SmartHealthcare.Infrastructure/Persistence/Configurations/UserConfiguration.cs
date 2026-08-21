@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SmartHealthcare.Domain.Entities;
+using SmartHealthcare.Infrastructure.Identity;
 
 namespace SmartHealthcare.Infrastructure.Persistence.Configurations;
 
@@ -16,5 +17,10 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Role).HasConversion<string>().HasMaxLength(20);
         builder.Property(u => u.IsActive).HasDefaultValue(true);
         builder.Property(u => u.IdentityUserId).IsRequired();
+
+        builder.HasOne<ApplicationUser>()
+               .WithOne()
+               .HasForeignKey<User>(u => u.IdentityUserId)
+               .OnDelete(DeleteBehavior.Restrict);
     }
 }

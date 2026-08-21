@@ -14,6 +14,8 @@ public static class AppointmentEndpoints
         var group = routes.MapGroup("/api/v1/appointments").WithTags("Appointments");
 
         // 1. GetAll (with pagination, filtering, sorting - Authenticated)
+        // Pagination: each page requires a new request from the frontend.
+        // Only the records of the requested page are returned, not all records at once.
         group.MapGet("/", async (
             Guid? doctorId,
             Guid? patientId,

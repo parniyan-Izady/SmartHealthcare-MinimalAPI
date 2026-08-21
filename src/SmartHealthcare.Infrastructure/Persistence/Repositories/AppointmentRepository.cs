@@ -80,10 +80,26 @@ public class AppointmentRepository : GenericRepository<Appointment>, IAppointmen
 
         query = (sortBy?.ToLower()) switch
         {
-            "status" => isDescending ? query.OrderByDescending(a => a.Status) : query.OrderBy(a => a.Status),
-            "doctor" => isDescending ? query.OrderByDescending(a => a.Doctor.User.LastName) : query.OrderBy(a => a.Doctor.User.LastName),
-            "patient" => isDescending ? query.OrderByDescending(a => a.Patient.User.LastName) : query.OrderBy(a => a.Patient.User.LastName),
-            _ => isDescending ? query.OrderByDescending(a => a.AppointmentStartUtc) : query.OrderBy(a => a.AppointmentStartUtc),
+            "status" =>
+                isDescending
+                    ? query.OrderByDescending(a => a.Status)
+                    : query.OrderBy(a => a.Status),
+
+            "doctor" =>
+                isDescending
+                    ? query.OrderByDescending(a => a.Doctor.User.LastName)
+                    : query.OrderBy(a => a.Doctor.User.LastName),
+
+            "patient" =>
+                isDescending
+                    ? query.OrderByDescending(a => a.Patient.User.LastName)
+                    : query.OrderBy(a => a.Patient.User.LastName),
+        
+            // Default sorting: by appointment start time
+            _ =>
+                isDescending
+                    ? query.OrderByDescending(a => a.AppointmentStartUtc)
+                    : query.OrderBy(a => a.AppointmentStartUtc),
         };
 
         var totalCount = await query.CountAsync(cancellationToken);
