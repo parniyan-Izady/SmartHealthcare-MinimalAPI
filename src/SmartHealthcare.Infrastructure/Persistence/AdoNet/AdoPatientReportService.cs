@@ -5,6 +5,11 @@ using SmartHealthcare.Application.Services;
 
 namespace SmartHealthcare.Infrastructure.Persistence.AdoNet;
 
+/// <summary>
+/// CQRS-style Read Model Optimization using raw ADO.NET.
+/// Architecture Note: EF Core is used for transactional operations and entity management,
+/// while ADO.NET is used for high-performance read models and reporting queries.
+/// </summary>
 public class AdoPatientReportService : IPatientReportService
 {
     private readonly ISqlConnectionFactory _sqlConnectionFactory;

@@ -48,7 +48,6 @@ public static class DependencyInjection
         services.AddScoped<IPatientRepository, PatientRepository>();
         services.AddScoped<IDoctorRepository, DoctorRepository>();
         services.AddScoped<IAppointmentRepository, AppointmentRepository>();
-        services.AddScoped<IMedicalRecordRepository, MedicalRecordRepository>();
 
         // ADO.NET Registration (CQRS Read Model Optimization)
         services.AddSingleton<ISqlConnectionFactory>(new SqlConnectionFactory(connectionString));
