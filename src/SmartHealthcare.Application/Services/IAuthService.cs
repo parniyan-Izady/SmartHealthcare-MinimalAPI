@@ -1,4 +1,4 @@
-using SmartHealthcare.Application.DTOs;
+using SmartHealthcare.Application.DTOs.Auth;
 
 namespace SmartHealthcare.Application.Services;
 

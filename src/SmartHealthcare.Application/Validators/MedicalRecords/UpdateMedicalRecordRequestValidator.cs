@@ -1,5 +1,5 @@
 using FluentValidation;
-using SmartHealthcare.Application.DTOs;
+using SmartHealthcare.Application.DTOs.MedicalRecord;
 
 namespace SmartHealthcare.Application.Validators;
 

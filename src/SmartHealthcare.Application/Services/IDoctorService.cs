@@ -1,4 +1,5 @@
-using SmartHealthcare.Application.DTOs;
+using SmartHealthcare.Application.DTOs.Common;
+using SmartHealthcare.Application.DTOs.Doctor;
 
 namespace SmartHealthcare.Application.Services;
 

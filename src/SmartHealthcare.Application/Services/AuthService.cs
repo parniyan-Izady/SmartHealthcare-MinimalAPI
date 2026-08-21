@@ -1,5 +1,5 @@
 using SmartHealthcare.Application.Common.Interfaces;
-using SmartHealthcare.Application.DTOs;
+using SmartHealthcare.Application.DTOs.Auth;
 using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Domain.Entities;
 using SmartHealthcare.Domain.Exceptions;

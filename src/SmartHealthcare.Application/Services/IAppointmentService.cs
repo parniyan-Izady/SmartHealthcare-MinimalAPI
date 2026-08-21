@@ -1,4 +1,5 @@
-using SmartHealthcare.Application.DTOs;
+using SmartHealthcare.Application.DTOs.Appointment;
+using SmartHealthcare.Application.DTOs.Common;
 
 namespace SmartHealthcare.Application.Services;
 

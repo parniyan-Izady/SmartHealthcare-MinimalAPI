@@ -1,5 +1,9 @@
 using AutoMapper;
-using SmartHealthcare.Application.DTOs;
+using SmartHealthcare.Application.DTOs.Appointment;
+using SmartHealthcare.Application.DTOs.Auth;
+using SmartHealthcare.Application.DTOs.Doctor;
+using SmartHealthcare.Application.DTOs.MedicalRecord;
+using SmartHealthcare.Application.DTOs.Patient;
 using SmartHealthcare.Domain.Entities;
 
 namespace SmartHealthcare.Application.Mappings;
@@ -35,3 +39,4 @@ public class MappingProfile : Profile
             .ForMember(dest => dest.CreatedAtUtc, opt => opt.MapFrom(src => src.CreatedAtUtc));
     }
 }
+

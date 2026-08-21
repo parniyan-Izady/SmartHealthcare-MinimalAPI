@@ -1,6 +1,7 @@
 using AutoMapper;
 using SmartHealthcare.Application.Common.Interfaces;
-using SmartHealthcare.Application.DTOs;
+using SmartHealthcare.Application.DTOs.Common;
+using SmartHealthcare.Application.DTOs.Doctor;
 using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Domain.Entities;
 using SmartHealthcare.Domain.Enums;

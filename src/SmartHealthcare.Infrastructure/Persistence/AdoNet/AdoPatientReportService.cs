@@ -1,6 +1,6 @@
 using System.Data;
 using SmartHealthcare.Application.Common.Interfaces;
-using SmartHealthcare.Application.DTOs;
+using SmartHealthcare.Application.DTOs.Patient;
 using SmartHealthcare.Application.Services;
 
 namespace SmartHealthcare.Infrastructure.Persistence.AdoNet;

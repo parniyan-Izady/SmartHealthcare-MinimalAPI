@@ -1,5 +1,6 @@
 using FluentValidation;
-using SmartHealthcare.Application.DTOs;
+using SmartHealthcare.Application.DTOs.Appointment;
+using SmartHealthcare.Application.DTOs.Common;
 using SmartHealthcare.Application.Services;
 using SmartHealthcare.Domain.Constants;
 using SmartHealthcare.Domain.Exceptions;
