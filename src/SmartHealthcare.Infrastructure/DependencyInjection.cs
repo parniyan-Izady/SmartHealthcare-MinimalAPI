@@ -26,8 +26,6 @@ public static class DependencyInjection
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseSqlServer(connectionString));
 
-        services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
-
         // ASP.NET Core Identity Registration
         services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
         {

@@ -68,8 +68,7 @@ public class AuthService : IAuthService
             throw new DomainException("Invalid email or password.");
         }
 
-        var domainUser = await _userRepository.GetByIdentityUserIdAsync(identityUserId.ToString(), cancellationToken)
-            ?? await _userRepository.GetByEmailAsync(request.Email, cancellationToken);
+        var domainUser = await _userRepository.GetByIdentityUserIdAsync(identityUserId.ToString(), cancellationToken);
 
         if (domainUser == null)
         {
