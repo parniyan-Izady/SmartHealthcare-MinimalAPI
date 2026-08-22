@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SmartHealthcare.Domain.Entities;
+using SmartHealthcare.Infrastructure.Identity;
 
 namespace SmartHealthcare.Infrastructure.Persistence.Configurations;
 
@@ -15,9 +16,9 @@ public class PatientConfiguration : IEntityTypeConfiguration<Patient>
         builder.Property(p => p.PhoneNumber).IsRequired().HasMaxLength(20);
         builder.Property(p => p.Gender).HasConversion<string>().HasMaxLength(10);
 
-        builder.HasOne(p => p.User)
-               .WithOne()
-               .HasForeignKey<Patient>(p => p.UserId)
-               .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<ApplicationUser>()
+               .WithMany()
+               .HasForeignKey(p => p.UserId)
+               .OnDelete(DeleteBehavior.Restrict);
     }
 }

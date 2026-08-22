@@ -19,9 +19,9 @@ public class AdoPatientReportService : IPatientReportService
         _sqlConnectionFactory = sqlConnectionFactory;
     }
 
-    public async Task<IReadOnlyList<PatientReportDto>> GetHighPerformancePatientReportAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<PatientReportResponse>> GetHighPerformancePatientReportAsync(CancellationToken cancellationToken = default)
     {
-        var reports = new List<PatientReportDto>();
+        var reports = new List<PatientReportResponse>();
 
         using var connection = _sqlConnectionFactory.CreateConnection();
         using var command = connection.CreateCommand();
@@ -35,7 +35,7 @@ public class AdoPatientReportService : IPatientReportService
                 COUNT(a.Id) AS TotalAppointmentsCount,
                 MAX(a.AppointmentStartUtc) AS LastAppointmentDateUtc
             FROM Patients p
-            INNER JOIN Users u ON p.UserId = u.Id
+            INNER JOIN AspNetUsers u ON p.UserId = u.Id
             LEFT JOIN Appointments a ON a.PatientId = p.Id
             WHERE p.IsDeleted = 0
             GROUP BY p.Id, u.FirstName, u.LastName, p.NationalCode, p.PhoneNumber
@@ -48,7 +48,7 @@ public class AdoPatientReportService : IPatientReportService
 
         while (await reader.ReadAsync(cancellationToken))
         {
-            reports.Add(new PatientReportDto(
+            reports.Add(new PatientReportResponse(
                 reader.GetGuid(0),
                 reader.GetString(1),
                 reader.GetString(2),

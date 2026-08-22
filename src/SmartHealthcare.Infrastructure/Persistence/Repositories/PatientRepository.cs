@@ -12,14 +12,12 @@ public class PatientRepository : GenericRepository<Patient>, IPatientRepository
     public async Task<Patient?> GetWithDetailsAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Patients
-            .Include(p => p.User)
             .FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted, cancellationToken);
     }
 
     public async Task<IReadOnlyList<Patient>> GetAllWithDetailsAsync(CancellationToken cancellationToken = default)
     {
         return await _dbContext.Patients
-            .Include(p => p.User)
             .Where(p => !p.IsDeleted)
             .ToListAsync(cancellationToken);
     }
@@ -27,14 +25,12 @@ public class PatientRepository : GenericRepository<Patient>, IPatientRepository
     public async Task<Patient?> GetByNationalCodeAsync(string nationalCode, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Patients
-            .Include(p => p.User)
             .FirstOrDefaultAsync(p => p.NationalCode == nationalCode && !p.IsDeleted, cancellationToken);
     }
 
     public async Task<Patient?> GetWithAppointmentsAsync(Guid patientId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Patients
-            .Include(p => p.User)
             .Include(p => p.Appointments)
             .FirstOrDefaultAsync(p => p.Id == patientId && !p.IsDeleted, cancellationToken);
     }

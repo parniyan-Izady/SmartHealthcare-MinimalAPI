@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SmartHealthcare.Domain.Entities;
+using SmartHealthcare.Infrastructure.Identity;
 
 namespace SmartHealthcare.Infrastructure.Persistence.Configurations;
 
@@ -33,10 +34,10 @@ public class DoctorConfiguration : IEntityTypeConfiguration<Doctor>
             .IsRequired()
             .HasMaxLength(200);
 
-        builder.HasOne(d => d.User)
-            .WithOne()
-            .HasForeignKey<Doctor>(d => d.UserId)
-            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(d => d.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(d => d.Appointments)
             .WithOne(a => a.Doctor)

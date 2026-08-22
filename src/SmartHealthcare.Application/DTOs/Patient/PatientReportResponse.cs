@@ -1,6 +1,6 @@
 namespace SmartHealthcare.Application.DTOs.Patient;
 
-public record PatientReportDto(
+public record PatientReportResponse(
     Guid PatientId,
     string FullName,
     string NationalCode,

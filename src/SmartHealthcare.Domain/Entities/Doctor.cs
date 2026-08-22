@@ -5,7 +5,6 @@ namespace SmartHealthcare.Domain.Entities;
 public class Doctor : BaseEntity
 {
     public Guid UserId { get; private set; }
-    public User User { get; private set; } = default!;
     public string MedicalLicenseNumber { get; private set; } = default!;
     public string MedicalSpecialty { get; private set; } = default!;
     public decimal ConsultationFee { get; private set; }

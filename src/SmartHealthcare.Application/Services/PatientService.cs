@@ -11,7 +11,6 @@ namespace SmartHealthcare.Application.Services;
 public class PatientService : IPatientService
 {
     private readonly IPatientRepository _patientRepository;
-    private readonly IUserRepository _userRepository;
     private readonly IIdentityService _identityService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
@@ -19,14 +18,12 @@ public class PatientService : IPatientService
 
     public PatientService(
         IPatientRepository patientRepository,
-        IUserRepository userRepository,
         IIdentityService identityService,
         IUnitOfWork unitOfWork,
         IMapper mapper,
         IPatientReportService patientReportService)
     {
         _patientRepository = patientRepository;
-        _userRepository = userRepository;
         _identityService = identityService;
         _unitOfWork = unitOfWork;
         _mapper = mapper;
@@ -43,9 +40,18 @@ public class PatientService : IPatientService
             throw new DomainException("A patient with this national code already exists.");
         }
 
-        var (succeeded, identityUserId, errors) = await _identityService.CreateIdentityUserAsync(
+        var emailExists = await _identityService.EmailExistsAsync(request.Email, cancellationToken);
+        if (emailExists)
+        {
+            throw new DomainException($"Email '{request.Email}' is already registered.");
+        }
+
+        var (succeeded, userId, errors) = await _identityService.CreateUserAsync(
             request.Email,
             request.Password,
+            request.FirstName,
+            request.LastName,
+            UserRole.Patient.ToString(),
             cancellationToken);
 
         if (!succeeded)
@@ -56,11 +62,8 @@ public class PatientService : IPatientService
 
         try
         {
-            var user = new User(request.FirstName, request.LastName, request.Email, UserRole.Patient, identityUserId);
-            await _userRepository.AddAsync(user, cancellationToken);
-
             var patient = new Patient(
-                user.Id,
+                userId,
                 request.NationalCode,
                 request.DateOfBirth,
                 request.Gender,
@@ -71,13 +74,21 @@ public class PatientService : IPatientService
             await _patientRepository.AddAsync(patient, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-            patient = await _patientRepository.GetWithDetailsAsync(patient.Id, cancellationToken) ?? patient;
-            return _mapper.Map<PatientResponse>(patient);
+            return new PatientResponse(
+                patient.Id,
+                patient.UserId,
+                $"{request.FirstName} {request.LastName}".Trim(),
+                request.Email,
+                patient.NationalCode,
+                patient.DateOfBirth,
+                patient.Gender.ToString(),
+                patient.PhoneNumber,
+                patient.MedicalInsuranceNumber,
+                patient.BloodGroup);
         }
         catch
         {
-            // Compensation logic: Rollback Identity user on failure
-            await _identityService.DeleteIdentityUserAsync(identityUserId, cancellationToken);
+            await _identityService.DeleteUserAsync(userId, cancellationToken);
             throw;
         }
     }
@@ -90,7 +101,19 @@ public class PatientService : IPatientService
             return null;
         }
 
-        return _mapper.Map<PatientResponse>(patient);
+        var user = await _identityService.GetUserDetailsAsync(patient.UserId, cancellationToken);
+
+        return new PatientResponse(
+            patient.Id,
+            patient.UserId,
+            user?.FullName ?? "Unknown",
+            user?.Email ?? string.Empty,
+            patient.NationalCode,
+            patient.DateOfBirth,
+            patient.Gender.ToString(),
+            patient.PhoneNumber,
+            patient.MedicalInsuranceNumber,
+            patient.BloodGroup);
     }
 
     public async Task<PatientResponse?> GetPatientByNationalCodeAsync(string nationalCode, CancellationToken cancellationToken = default)
@@ -101,13 +124,44 @@ public class PatientService : IPatientService
             return null;
         }
 
-        return _mapper.Map<PatientResponse>(patient);
+        var user = await _identityService.GetUserDetailsAsync(patient.UserId, cancellationToken);
+
+        return new PatientResponse(
+            patient.Id,
+            patient.UserId,
+            user?.FullName ?? "Unknown",
+            user?.Email ?? string.Empty,
+            patient.NationalCode,
+            patient.DateOfBirth,
+            patient.Gender.ToString(),
+            patient.PhoneNumber,
+            patient.MedicalInsuranceNumber,
+            patient.BloodGroup);
     }
 
     public async Task<IReadOnlyList<PatientResponse>> GetAllPatientsAsync(CancellationToken cancellationToken = default)
     {
         var patients = await _patientRepository.GetAllWithDetailsAsync(cancellationToken);
-        return _mapper.Map<IReadOnlyList<PatientResponse>>(patients);
+        if (patients.Count == 0) return Array.Empty<PatientResponse>();
+
+        var userIds = patients.Select(p => p.UserId).Distinct();
+        var usersMap = await _identityService.GetUsersDetailsAsync(userIds, cancellationToken);
+
+        return patients.Select(patient =>
+        {
+            usersMap.TryGetValue(patient.UserId, out var user);
+            return new PatientResponse(
+                patient.Id,
+                patient.UserId,
+                user?.FullName ?? "Unknown",
+                user?.Email ?? string.Empty,
+                patient.NationalCode,
+                patient.DateOfBirth,
+                patient.Gender.ToString(),
+                patient.PhoneNumber,
+                patient.MedicalInsuranceNumber,
+                patient.BloodGroup);
+        }).ToList();
     }
 
     public async Task<PatientResponse?> UpdatePatientAsync(
@@ -125,7 +179,19 @@ public class PatientService : IPatientService
         _patientRepository.Update(patient);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return _mapper.Map<PatientResponse>(patient);
+        var user = await _identityService.GetUserDetailsAsync(patient.UserId, cancellationToken);
+
+        return new PatientResponse(
+            patient.Id,
+            patient.UserId,
+            user?.FullName ?? "Unknown",
+            user?.Email ?? string.Empty,
+            patient.NationalCode,
+            patient.DateOfBirth,
+            patient.Gender.ToString(),
+            patient.PhoneNumber,
+            patient.MedicalInsuranceNumber,
+            patient.BloodGroup);
     }
 
     public async Task<bool> DeletePatientAsync(Guid id, CancellationToken cancellationToken = default)
@@ -136,11 +202,8 @@ public class PatientService : IPatientService
             return false;
         }
 
-        patient.SoftDelete();
-        if (patient.User is not null)
-        {
-            patient.User.SetActiveStatus(false);
-        }
+        patient.MarkDeleted();
+        await _identityService.SetUserActiveStatusAsync(patient.UserId, false, cancellationToken);
 
         _patientRepository.Update(patient);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -148,7 +211,7 @@ public class PatientService : IPatientService
         return true;
     }
 
-    public async Task<IReadOnlyList<PatientReportDto>> GetAdoPatientReportAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<PatientReportResponse>> GetAdoPatientReportAsync(CancellationToken cancellationToken = default)
     {
         return await _patientReportService.GetHighPerformancePatientReportAsync(cancellationToken);
     }

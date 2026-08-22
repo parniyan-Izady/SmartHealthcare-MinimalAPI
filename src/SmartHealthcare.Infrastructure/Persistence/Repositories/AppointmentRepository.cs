@@ -17,8 +17,8 @@ public class AppointmentRepository : GenericRepository<Appointment>, IAppointmen
         var endOfDay = startOfDay.AddDays(1);
 
         return await _dbContext.Appointments
-            .Include(a => a.Patient).ThenInclude(p => p.User)
-            .Include(a => a.Doctor).ThenInclude(d => d.User)
+            .Include(a => a.Patient)
+            .Include(a => a.Doctor)
             .Where(a => a.DoctorId == doctorId &&
                         a.AppointmentStartUtc >= startOfDay &&
                         a.AppointmentStartUtc < endOfDay &&
@@ -30,8 +30,8 @@ public class AppointmentRepository : GenericRepository<Appointment>, IAppointmen
     public async Task<Appointment?> GetWithDetailsAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Appointments
-            .Include(a => a.Patient).ThenInclude(p => p.User)
-            .Include(a => a.Doctor).ThenInclude(d => d.User)
+            .Include(a => a.Patient)
+            .Include(a => a.Doctor)
             .FirstOrDefaultAsync(a => a.Id == id && !a.IsDeleted, cancellationToken);
     }
 
@@ -40,8 +40,8 @@ public class AppointmentRepository : GenericRepository<Appointment>, IAppointmen
         CancellationToken cancellationToken = default)
     {
         var dbQuery = _dbContext.Appointments
-            .Include(a => a.Patient).ThenInclude(p => p.User)
-            .Include(a => a.Doctor).ThenInclude(d => d.User)
+            .Include(a => a.Patient)
+            .Include(a => a.Doctor)
             .Where(a => !a.IsDeleted);
 
         if (query.DoctorId.HasValue)
@@ -74,8 +74,6 @@ public class AppointmentRepository : GenericRepository<Appointment>, IAppointmen
         dbQuery = (query.SortBy?.ToLower()) switch
         {
             "status" => isDescending ? dbQuery.OrderByDescending(a => a.Status) : dbQuery.OrderBy(a => a.Status),
-            "doctor" => isDescending ? dbQuery.OrderByDescending(a => a.Doctor.User.LastName) : dbQuery.OrderBy(a => a.Doctor.User.LastName),
-            "patient" => isDescending ? dbQuery.OrderByDescending(a => a.Patient.User.LastName) : dbQuery.OrderBy(a => a.Patient.User.LastName),
             _ => isDescending ? dbQuery.OrderByDescending(a => a.AppointmentStartUtc) : dbQuery.OrderBy(a => a.AppointmentStartUtc),
         };
 

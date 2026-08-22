@@ -12,7 +12,6 @@ namespace SmartHealthcare.Application.Services;
 public class DoctorService : IDoctorService
 {
     private readonly IDoctorRepository _doctorRepository;
-    private readonly IUserRepository _userRepository;
     private readonly IIdentityService _identityService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
@@ -22,14 +21,12 @@ public class DoctorService : IDoctorService
 
     public DoctorService(
         IDoctorRepository doctorRepository,
-        IUserRepository userRepository,
         IIdentityService identityService,
         IUnitOfWork unitOfWork,
         IMapper mapper,
         ICacheService cacheService)
     {
         _doctorRepository = doctorRepository;
-        _userRepository = userRepository;
         _identityService = identityService;
         _unitOfWork = unitOfWork;
         _mapper = mapper;
@@ -57,7 +54,24 @@ public class DoctorService : IDoctorService
         // 2. Cache Miss: Fetch from SQL Server / Repository
         var (items, totalCount) = await _doctorRepository.GetPagedDoctorsAsync(query, cancellationToken);
 
-        var dtos = _mapper.Map<IReadOnlyList<DoctorResponse>>(items);
+        var userIds = items.Select(d => d.UserId).Distinct();
+        var usersMap = await _identityService.GetUsersDetailsAsync(userIds, cancellationToken);
+
+        var dtos = items.Select(d =>
+        {
+            usersMap.TryGetValue(d.UserId, out var user);
+            return new DoctorResponse(
+                d.Id,
+                d.UserId,
+                user?.FullName ?? "Unknown",
+                user?.Email ?? string.Empty,
+                d.MedicalLicenseNumber,
+                d.MedicalSpecialty,
+                d.ConsultationFee,
+                d.OfficeAddress,
+                user?.IsActive ?? true);
+        }).ToList();
+
         var result = new PagedResult<DoctorResponse>(dtos, totalCount, pageNumber, size);
 
         // 3. Store in Cache with TTL
@@ -76,7 +90,25 @@ public class DoctorService : IDoctorService
         }
 
         var doctors = await _doctorRepository.SearchBySpecialtyAsync(specialty, cancellationToken);
-        return _mapper.Map<IReadOnlyList<DoctorResponse>>(doctors);
+        if (doctors.Count == 0) return Array.Empty<DoctorResponse>();
+
+        var userIds = doctors.Select(d => d.UserId).Distinct();
+        var usersMap = await _identityService.GetUsersDetailsAsync(userIds, cancellationToken);
+
+        return doctors.Select(d =>
+        {
+            usersMap.TryGetValue(d.UserId, out var user);
+            return new DoctorResponse(
+                d.Id,
+                d.UserId,
+                user?.FullName ?? "Unknown",
+                user?.Email ?? string.Empty,
+                d.MedicalLicenseNumber,
+                d.MedicalSpecialty,
+                d.ConsultationFee,
+                d.OfficeAddress,
+                user?.IsActive ?? true);
+        }).ToList();
     }
 
     public async Task<DoctorResponse?> GetDoctorByIdAsync(
@@ -96,7 +128,19 @@ public class DoctorService : IDoctorService
             return null;
         }
 
-        var response = _mapper.Map<DoctorResponse>(doctor);
+        var user = await _identityService.GetUserDetailsAsync(doctor.UserId, cancellationToken);
+
+        var response = new DoctorResponse(
+            doctor.Id,
+            doctor.UserId,
+            user?.FullName ?? "Unknown",
+            user?.Email ?? string.Empty,
+            doctor.MedicalLicenseNumber,
+            doctor.MedicalSpecialty,
+            doctor.ConsultationFee,
+            doctor.OfficeAddress,
+            user?.IsActive ?? true);
+
         await _cacheService.SetAsync(cacheKey, response, DoctorsCacheTtl, cancellationToken);
         return response;
     }
@@ -111,7 +155,20 @@ public class DoctorService : IDoctorService
             throw new DomainException("Doctor with this medical license number already exists.");
         }
 
-        var (succeeded, identityUserId, errors) = await _identityService.CreateIdentityUserAsync(request.Email, request.Password, cancellationToken);
+        var emailExists = await _identityService.EmailExistsAsync(request.Email, cancellationToken);
+        if (emailExists)
+        {
+            throw new DomainException($"Email '{request.Email}' is already registered.");
+        }
+
+        var (succeeded, userId, errors) = await _identityService.CreateUserAsync(
+            request.Email,
+            request.Password,
+            request.FirstName,
+            request.LastName,
+            UserRole.Doctor.ToString(),
+            cancellationToken);
+
         if (!succeeded)
         {
             var errorMsg = string.Join(", ", errors);
@@ -120,10 +177,7 @@ public class DoctorService : IDoctorService
 
         try
         {
-            var user = new User(request.FirstName, request.LastName, request.Email, UserRole.Doctor, identityUserId);
-            await _userRepository.AddAsync(user, cancellationToken);
-
-            var doctor = new Doctor(user.Id, request.MedicalLicenseNumber, request.MedicalSpecialty, request.ConsultationFee, request.OfficeAddress);
+            var doctor = new Doctor(userId, request.MedicalLicenseNumber, request.MedicalSpecialty, request.ConsultationFee, request.OfficeAddress);
             await _doctorRepository.AddAsync(doctor, cancellationToken);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -131,12 +185,20 @@ public class DoctorService : IDoctorService
             // Invalidate default doctor list cache
             await _cacheService.RemoveAsync("doctors:paged:spec_all:q_all:act_all:p_1:sz_10:sb_LastName:so_asc", cancellationToken);
 
-            // Re-fetch or pass user details to mapper
-            return _mapper.Map<DoctorResponse>(doctor);
+            return new DoctorResponse(
+                doctor.Id,
+                doctor.UserId,
+                $"{request.FirstName} {request.LastName}".Trim(),
+                request.Email,
+                doctor.MedicalLicenseNumber,
+                doctor.MedicalSpecialty,
+                doctor.ConsultationFee,
+                doctor.OfficeAddress,
+                true);
         }
         catch
         {
-            await _identityService.DeleteIdentityUserAsync(identityUserId, cancellationToken);
+            await _identityService.DeleteUserAsync(userId, cancellationToken);
             throw;
         }
     }
@@ -159,11 +221,9 @@ public class DoctorService : IDoctorService
         doctor.MarkUpdated();
 
         // Update User name if provided
-        if (doctor.User is not null)
+        if (!string.IsNullOrWhiteSpace(request.FirstName) || !string.IsNullOrWhiteSpace(request.LastName))
         {
-            typeof(User).GetProperty(nameof(User.FirstName))?.SetValue(doctor.User, request.FirstName);
-            typeof(User).GetProperty(nameof(User.LastName))?.SetValue(doctor.User, request.LastName);
-            doctor.User.MarkUpdated();
+            await _identityService.UpdateUserNameAsync(doctor.UserId, request.FirstName, request.LastName, cancellationToken);
         }
 
         _doctorRepository.Update(doctor);
@@ -173,7 +233,18 @@ public class DoctorService : IDoctorService
         await _cacheService.RemoveAsync($"doctors:id_{id}", cancellationToken);
         await _cacheService.RemoveAsync("doctors:paged:spec_all:q_all:act_all:p_1:sz_10:sb_LastName:so_asc", cancellationToken);
 
-        return _mapper.Map<DoctorResponse>(doctor);
+        var user = await _identityService.GetUserDetailsAsync(doctor.UserId, cancellationToken);
+
+        return new DoctorResponse(
+            doctor.Id,
+            doctor.UserId,
+            user?.FullName ?? "Unknown",
+            user?.Email ?? string.Empty,
+            doctor.MedicalLicenseNumber,
+            doctor.MedicalSpecialty,
+            doctor.ConsultationFee,
+            doctor.OfficeAddress,
+            user?.IsActive ?? true);
     }
 
     public async Task<bool> DeleteDoctorAsync(
@@ -187,6 +258,8 @@ public class DoctorService : IDoctorService
         }
 
         doctor.SoftDelete();
+        await _identityService.SetUserActiveStatusAsync(doctor.UserId, false, cancellationToken);
+
         _doctorRepository.Update(doctor);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 

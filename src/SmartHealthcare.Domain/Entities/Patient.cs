@@ -6,7 +6,6 @@ namespace SmartHealthcare.Domain.Entities;
 public class Patient : BaseEntity
 {
     public Guid UserId { get; private set; }
-    public User User { get; private set; } = default!;
     public string NationalCode { get; private set; } = default!;
     public DateTime DateOfBirth { get; private set; }
     public Gender Gender { get; private set; }

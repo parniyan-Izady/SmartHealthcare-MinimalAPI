@@ -13,6 +13,7 @@ public class AppointmentService : IAppointmentService
     private readonly IAppointmentRepository _appointmentRepository;
     private readonly IPatientRepository _patientRepository;
     private readonly IDoctorRepository _doctorRepository;
+    private readonly IIdentityService _identityService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
@@ -20,12 +21,14 @@ public class AppointmentService : IAppointmentService
         IAppointmentRepository appointmentRepository,
         IPatientRepository patientRepository,
         IDoctorRepository doctorRepository,
+        IIdentityService identityService,
         IUnitOfWork unitOfWork,
         IMapper mapper)
     {
         _appointmentRepository = appointmentRepository;
         _patientRepository = patientRepository;
         _doctorRepository = doctorRepository;
+        _identityService = identityService;
         _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
@@ -39,7 +42,41 @@ public class AppointmentService : IAppointmentService
 
         var (items, totalCount) = await _appointmentRepository.GetPagedAppointmentsAsync(query, cancellationToken);
 
-        var dtos = _mapper.Map<IReadOnlyList<AppointmentResponse>>(items);
+        var userIds = items.Select(a => a.Patient?.UserId)
+            .Concat(items.Select(a => a.Doctor?.UserId))
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct();
+
+        var usersMap = await _identityService.GetUsersDetailsAsync(userIds, cancellationToken);
+
+        var dtos = items.Select(a =>
+        {
+            string patientName = "Unknown Patient";
+            if (a.Patient != null && usersMap.TryGetValue(a.Patient.UserId, out var pUser))
+            {
+                patientName = pUser.FullName;
+            }
+
+            string doctorName = "Unknown Doctor";
+            if (a.Doctor != null && usersMap.TryGetValue(a.Doctor.UserId, out var dUser))
+            {
+                doctorName = $"Dr. {dUser.FullName}".Trim();
+            }
+
+            return new AppointmentResponse(
+                a.Id,
+                a.PatientId,
+                patientName,
+                a.DoctorId,
+                doctorName,
+                a.AppointmentStartUtc,
+                a.AppointmentEndUtc,
+                a.Status.ToString(),
+                a.ReasonForVisit,
+                a.CancellationReason);
+        }).ToList();
+
         return new PagedResult<AppointmentResponse>(dtos, totalCount, pageNumber, size);
     }
 
@@ -53,7 +90,31 @@ public class AppointmentService : IAppointmentService
             return null;
         }
 
-        return _mapper.Map<AppointmentResponse>(appointment);
+        string patientName = "Unknown Patient";
+        if (appointment.Patient != null)
+        {
+            var pUser = await _identityService.GetUserDetailsAsync(appointment.Patient.UserId, cancellationToken);
+            if (pUser != null) patientName = pUser.FullName;
+        }
+
+        string doctorName = "Unknown Doctor";
+        if (appointment.Doctor != null)
+        {
+            var dUser = await _identityService.GetUserDetailsAsync(appointment.Doctor.UserId, cancellationToken);
+            if (dUser != null) doctorName = $"Dr. {dUser.FullName}".Trim();
+        }
+
+        return new AppointmentResponse(
+            appointment.Id,
+            appointment.PatientId,
+            patientName,
+            appointment.DoctorId,
+            doctorName,
+            appointment.AppointmentStartUtc,
+            appointment.AppointmentEndUtc,
+            appointment.Status.ToString(),
+            appointment.ReasonForVisit,
+            appointment.CancellationReason);
     }
 
     public async Task<AppointmentResponse> BookAppointmentAsync(
@@ -95,10 +156,20 @@ public class AppointmentService : IAppointmentService
         await _appointmentRepository.AddAsync(appointment, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        // Fetch detailed appointment for mapping patient and doctor details
-        var detailedAppointment = await _appointmentRepository.GetWithDetailsAsync(appointment.Id, cancellationToken) ?? appointment;
+        var pUser = await _identityService.GetUserDetailsAsync(patient.UserId, cancellationToken);
+        var dUser = await _identityService.GetUserDetailsAsync(doctor.UserId, cancellationToken);
 
-        return _mapper.Map<AppointmentResponse>(detailedAppointment);
+        return new AppointmentResponse(
+            appointment.Id,
+            appointment.PatientId,
+            pUser?.FullName ?? "Unknown Patient",
+            appointment.DoctorId,
+            dUser != null ? $"Dr. {dUser.FullName}".Trim() : "Unknown Doctor",
+            appointment.AppointmentStartUtc,
+            appointment.AppointmentEndUtc,
+            appointment.Status.ToString(),
+            appointment.ReasonForVisit,
+            appointment.CancellationReason);
     }
 
     public async Task<bool> CancelAppointmentAsync(

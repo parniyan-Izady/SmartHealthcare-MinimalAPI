@@ -4,9 +4,9 @@ namespace SmartHealthcare.Api.Filters;
 
 public class ValidationFilter<T> : IEndpointFilter where T : class
 {
-    private readonly IValidator<T>? _validator;
+    private readonly IValidator<T> _validator;
 
-    public ValidationFilter(IValidator<T>? validator = null)
+    public ValidationFilter(IValidator<T> validator)
     {
         _validator = validator;
     }
@@ -20,16 +20,13 @@ public class ValidationFilter<T> : IEndpointFilter where T : class
             return await next(context);
         }
 
-        var validator = _validator ?? context.HttpContext.RequestServices.GetService<IValidator<T>>();
-        if (validator is not null)
+        var validationResult = await _validator.ValidateAsync(argument, context.HttpContext.RequestAborted);
+        if (!validationResult.IsValid)
         {
-            var validationResult = await validator.ValidateAsync(argument, context.HttpContext.RequestAborted);
-            if (!validationResult.IsValid)
-            {
-                return Results.ValidationProblem(validationResult.ToDictionary());
-            }
+            return Results.ValidationProblem(validationResult.ToDictionary());
         }
 
         return await next(context);
     }
 }
+
