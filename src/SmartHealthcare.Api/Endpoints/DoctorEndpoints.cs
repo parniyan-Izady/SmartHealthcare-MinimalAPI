@@ -1,9 +1,7 @@
-using FluentValidation;
-using SmartHealthcare.Application.DTOs.Common;
+using SmartHealthcare.Api.Filters;
 using SmartHealthcare.Application.DTOs.Doctor;
 using SmartHealthcare.Application.Services;
 using SmartHealthcare.Domain.Constants;
-using SmartHealthcare.Domain.Exceptions;
 
 namespace SmartHealthcare.Api.Endpoints;
 
@@ -15,26 +13,11 @@ public static class DoctorEndpoints
 
         // 1. GetAll (Publicly browsable or authenticated)
         group.MapGet("/", async (
-            string? specialty,
-            string? searchTerm,
-            bool? isActive,
-            int page,
-            int pageSize,
-            string? sortBy,
-            string? sortOrder,
+            [AsParameters] DoctorQuery query,
             IDoctorService doctorService,
             CancellationToken ct) =>
         {
-            var pagedResult = await doctorService.GetPagedDoctorsAsync(
-                specialty,
-                searchTerm,
-                isActive,
-                page,
-                pageSize,
-                sortBy,
-                sortOrder,
-                ct);
-
+            var pagedResult = await doctorService.GetPagedDoctorsAsync(query, ct);
             return Results.Ok(pagedResult);
         }).WithName("GetAllDoctors");
 
@@ -71,43 +54,23 @@ public static class DoctorEndpoints
         // 4. Create Doctor (Admin only)
         group.MapPost("/", async (
             CreateDoctorRequest request,
-            IValidator<CreateDoctorRequest> validator,
             IDoctorService doctorService,
             CancellationToken ct) =>
         {
-            var validationResult = await validator.ValidateAsync(request, ct);
-            if (!validationResult.IsValid)
-            {
-                return Results.ValidationProblem(validationResult.ToDictionary());
-            }
-
-            try
-            {
-                var response = await doctorService.CreateDoctorAsync(request, ct);
-                return Results.Created($"/api/v1/doctors/{response.Id}", response);
-            }
-            catch (DomainException ex)
-            {
-                return Results.BadRequest(new { message = ex.Message });
-            }
+            var response = await doctorService.CreateDoctorAsync(request, ct);
+            return Results.Created($"/api/v1/doctors/{response.Id}", response);
         })
         .WithName("CreateDoctor")
-        .RequireAuthorization(AuthorizationPolicies.RequireAdmin);
+        .RequireAuthorization(AuthorizationPolicies.RequireAdmin)
+        .AddEndpointFilter<ValidationFilter<CreateDoctorRequest>>();
 
         // 5. Update Doctor Profile (Doctor or Admin)
         group.MapPut("/{id:guid}", async (
             Guid id,
             UpdateDoctorRequest request,
-            IValidator<UpdateDoctorRequest> validator,
             IDoctorService doctorService,
             CancellationToken ct) =>
         {
-            var validationResult = await validator.ValidateAsync(request, ct);
-            if (!validationResult.IsValid)
-            {
-                return Results.ValidationProblem(validationResult.ToDictionary());
-            }
-
             var response = await doctorService.UpdateDoctorAsync(id, request, ct);
             if (response is null)
             {
@@ -117,7 +80,8 @@ public static class DoctorEndpoints
             return Results.Ok(response);
         })
         .WithName("UpdateDoctor")
-        .RequireAuthorization(AuthorizationPolicies.RequireDoctorOrAdmin);
+        .RequireAuthorization(AuthorizationPolicies.RequireDoctorOrAdmin)
+        .AddEndpointFilter<ValidationFilter<UpdateDoctorRequest>>();
 
         // 6. Delete Doctor (Admin only)
         group.MapDelete("/{id:guid}", async (

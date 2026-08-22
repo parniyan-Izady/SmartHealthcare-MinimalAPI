@@ -31,31 +31,13 @@ public class AppointmentService : IAppointmentService
     }
 
     public async Task<PagedResult<AppointmentResponse>> GetPagedAppointmentsAsync(
-        Guid? doctorId,
-        Guid? patientId,
-        string? status,
-        DateTime? fromDateUtc,
-        DateTime? toDateUtc,
-        int page,
-        int pageSize,
-        string? sortBy,
-        string? sortOrder,
+        AppointmentQuery query,
         CancellationToken cancellationToken = default)
     {
-        int pageNumber = page > 0 ? page : 1;
-        int size = pageSize > 0 ? pageSize : 10;
+        int pageNumber = query.Page > 0 ? query.Page : 1;
+        int size = query.PageSize > 0 ? query.PageSize : 10;
 
-        var (items, totalCount) = await _appointmentRepository.GetPagedAppointmentsAsync(
-            doctorId,
-            patientId,
-            status,
-            fromDateUtc,
-            toDateUtc,
-            pageNumber,
-            size,
-            sortBy ?? "StartUtc",
-            sortOrder ?? "asc",
-            cancellationToken);
+        var (items, totalCount) = await _appointmentRepository.GetPagedAppointmentsAsync(query, cancellationToken);
 
         var dtos = _mapper.Map<IReadOnlyList<AppointmentResponse>>(items);
         return new PagedResult<AppointmentResponse>(dtos, totalCount, pageNumber, size);

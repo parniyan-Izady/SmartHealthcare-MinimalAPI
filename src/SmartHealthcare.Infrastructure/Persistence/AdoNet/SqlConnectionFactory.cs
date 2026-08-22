@@ -3,7 +3,7 @@ using Microsoft.Data.SqlClient;
 
 namespace SmartHealthcare.Infrastructure.Persistence.AdoNet;
 
-public class SqlConnectionFactory : Application.Common.Interfaces.ISqlConnectionFactory
+public class SqlConnectionFactory : SmartHealthcare.Application.Common.Interfaces.ISqlConnectionFactory
 {
     private readonly string _connectionString;
 

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartHealthcare.Application.DTOs.Appointment;
 using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Domain.Entities;
 using SmartHealthcare.Domain.Enums;
@@ -35,77 +36,56 @@ public class AppointmentRepository : GenericRepository<Appointment>, IAppointmen
     }
 
     public async Task<(IReadOnlyList<Appointment> Items, int TotalCount)> GetPagedAppointmentsAsync(
-        Guid? doctorId,
-        Guid? patientId,
-        string? status,
-        DateTime? fromDateUtc,
-        DateTime? toDateUtc,
-        int page,
-        int pageSize,
-        string? sortBy,
-        string? sortOrder,
+        AppointmentQuery query,
         CancellationToken cancellationToken = default)
     {
-        var query = _dbContext.Appointments
+        var dbQuery = _dbContext.Appointments
             .Include(a => a.Patient).ThenInclude(p => p.User)
             .Include(a => a.Doctor).ThenInclude(d => d.User)
             .Where(a => !a.IsDeleted);
 
-        if (doctorId.HasValue)
+        if (query.DoctorId.HasValue)
         {
-            query = query.Where(a => a.DoctorId == doctorId.Value);
+            dbQuery = dbQuery.Where(a => a.DoctorId == query.DoctorId.Value);
         }
 
-        if (patientId.HasValue)
+        if (query.PatientId.HasValue)
         {
-            query = query.Where(a => a.PatientId == patientId.Value);
+            dbQuery = dbQuery.Where(a => a.PatientId == query.PatientId.Value);
         }
 
-        if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<AppointmentStatus>(status, true, out var parsedStatus))
+        if (!string.IsNullOrWhiteSpace(query.Status) && Enum.TryParse<AppointmentStatus>(query.Status, true, out var parsedStatus))
         {
-            query = query.Where(a => a.Status == parsedStatus);
+            dbQuery = dbQuery.Where(a => a.Status == parsedStatus);
         }
 
-        if (fromDateUtc.HasValue)
+        if (query.FromDateUtc.HasValue)
         {
-            query = query.Where(a => a.AppointmentStartUtc >= fromDateUtc.Value);
+            dbQuery = dbQuery.Where(a => a.AppointmentStartUtc >= query.FromDateUtc.Value);
         }
 
-        if (toDateUtc.HasValue)
+        if (query.ToDateUtc.HasValue)
         {
-            query = query.Where(a => a.AppointmentEndUtc <= toDateUtc.Value);
+            dbQuery = dbQuery.Where(a => a.AppointmentEndUtc <= query.ToDateUtc.Value);
         }
 
-        bool isDescending = string.Equals(sortOrder, "desc", StringComparison.OrdinalIgnoreCase);
+        bool isDescending = string.Equals(query.SortOrder, "desc", StringComparison.OrdinalIgnoreCase);
 
-        query = (sortBy?.ToLower()) switch
+        dbQuery = (query.SortBy?.ToLower()) switch
         {
-            "status" =>
-                isDescending
-                    ? query.OrderByDescending(a => a.Status)
-                    : query.OrderBy(a => a.Status),
-
-            "doctor" =>
-                isDescending
-                    ? query.OrderByDescending(a => a.Doctor.User.LastName)
-                    : query.OrderBy(a => a.Doctor.User.LastName),
-
-            "patient" =>
-                isDescending
-                    ? query.OrderByDescending(a => a.Patient.User.LastName)
-                    : query.OrderBy(a => a.Patient.User.LastName),
-        
-            // Default sorting: by appointment start time
-            _ =>
-                isDescending
-                    ? query.OrderByDescending(a => a.AppointmentStartUtc)
-                    : query.OrderBy(a => a.AppointmentStartUtc),
+            "status" => isDescending ? dbQuery.OrderByDescending(a => a.Status) : dbQuery.OrderBy(a => a.Status),
+            "doctor" => isDescending ? dbQuery.OrderByDescending(a => a.Doctor.User.LastName) : dbQuery.OrderBy(a => a.Doctor.User.LastName),
+            "patient" => isDescending ? dbQuery.OrderByDescending(a => a.Patient.User.LastName) : dbQuery.OrderBy(a => a.Patient.User.LastName),
+            _ => isDescending ? dbQuery.OrderByDescending(a => a.AppointmentStartUtc) : dbQuery.OrderBy(a => a.AppointmentStartUtc),
         };
 
-        var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
+        int pageNumber = query.Page > 0 ? query.Page : 1;
+        int size = query.PageSize > 0 ? query.PageSize : 10;
+
+        var totalCount = await dbQuery.CountAsync(cancellationToken);
+        var items = await dbQuery
+            .Skip((pageNumber - 1) * size)
+            .Take(size)
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);

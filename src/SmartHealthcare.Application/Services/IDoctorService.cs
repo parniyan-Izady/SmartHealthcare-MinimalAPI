@@ -6,13 +6,7 @@ namespace SmartHealthcare.Application.Services;
 public interface IDoctorService
 {
     Task<PagedResult<DoctorResponse>> GetPagedDoctorsAsync(
-        string? specialty,
-        string? searchTerm,
-        bool? isActive,
-        int page,
-        int pageSize,
-        string? sortBy,
-        string? sortOrder,
+        DoctorQuery query,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<DoctorResponse>> SearchBySpecialtyAsync(

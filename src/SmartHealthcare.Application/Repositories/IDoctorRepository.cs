@@ -1,4 +1,5 @@
 using SmartHealthcare.Application.Common.Interfaces;
+using SmartHealthcare.Application.DTOs.Doctor;
 using SmartHealthcare.Domain.Entities;
 
 namespace SmartHealthcare.Application.Repositories;
@@ -10,12 +11,6 @@ public interface IDoctorRepository : IGenericRepository<Doctor>
     Task<Doctor?> GetWithDetailsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Doctor>> SearchBySpecialtyAsync(string specialty, CancellationToken cancellationToken = default);
     Task<(IReadOnlyList<Doctor> Items, int TotalCount)> GetPagedDoctorsAsync(
-        string? specialty,
-        string? searchTerm,
-        bool? isActive,
-        int page,
-        int pageSize,
-        string? sortBy,
-        string? sortOrder,
+        DoctorQuery query,
         CancellationToken cancellationToken = default);
 }

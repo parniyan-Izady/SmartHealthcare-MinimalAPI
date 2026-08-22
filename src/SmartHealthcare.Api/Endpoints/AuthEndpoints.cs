@@ -1,3 +1,4 @@
+using SmartHealthcare.Api.Filters;
 using SmartHealthcare.Application.DTOs.Auth;
 using SmartHealthcare.Application.Services;
 
@@ -13,12 +14,16 @@ public static class AuthEndpoints
         {
             var result = await authService.RegisterAsync(request, ct);
             return Results.Ok(result);
-        }).WithName("RegisterUser");
+        })
+        .WithName("RegisterUser")
+        .AddEndpointFilter<ValidationFilter<RegisterRequest>>();
 
         group.MapPost("/login", async (LoginRequest request, IAuthService authService, CancellationToken ct) =>
         {
             var result = await authService.LoginAsync(request, ct);
             return Results.Ok(result);
-        }).WithName("LoginUser");
+        })
+        .WithName("LoginUser")
+        .AddEndpointFilter<ValidationFilter<LoginRequest>>();
     }
 }

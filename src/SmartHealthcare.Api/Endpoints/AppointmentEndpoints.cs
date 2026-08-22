@@ -1,9 +1,7 @@
-using FluentValidation;
+using SmartHealthcare.Api.Filters;
 using SmartHealthcare.Application.DTOs.Appointment;
-using SmartHealthcare.Application.DTOs.Common;
 using SmartHealthcare.Application.Services;
 using SmartHealthcare.Domain.Constants;
-using SmartHealthcare.Domain.Exceptions;
 
 namespace SmartHealthcare.Api.Endpoints;
 
@@ -14,33 +12,12 @@ public static class AppointmentEndpoints
         var group = routes.MapGroup("/api/v1/appointments").WithTags("Appointments");
 
         // 1. GetAll (with pagination, filtering, sorting - Authenticated)
-        // Pagination: each page requires a new request from the frontend.
-        // Only the records of the requested page are returned, not all records at once.
         group.MapGet("/", async (
-            Guid? doctorId,
-            Guid? patientId,
-            string? status,
-            DateTime? fromDateUtc,
-            DateTime? toDateUtc,
-            int page,
-            int pageSize,
-            string? sortBy,
-            string? sortOrder,
+            [AsParameters] AppointmentQuery query,
             IAppointmentService appointmentService,
             CancellationToken ct) =>
         {
-            var pagedResult = await appointmentService.GetPagedAppointmentsAsync(
-                doctorId,
-                patientId,
-                status,
-                fromDateUtc,
-                toDateUtc,
-                page,
-                pageSize,
-                sortBy,
-                sortOrder,
-                ct);
-
+            var pagedResult = await appointmentService.GetPagedAppointmentsAsync(query, ct);
             return Results.Ok(pagedResult);
         })
         .WithName("GetAllAppointments")
@@ -66,47 +43,23 @@ public static class AppointmentEndpoints
         // 3. Book Appointment (Patient, Receptionist, Admin)
         group.MapPost("/book", async (
             BookAppointmentRequest request,
-            IValidator<BookAppointmentRequest> validator,
             IAppointmentService appointmentService,
             CancellationToken ct) =>
         {
-            var validationResult = await validator.ValidateAsync(request, ct);
-            if (!validationResult.IsValid)
-            {
-                return Results.ValidationProblem(validationResult.ToDictionary());
-            }
-
-            try
-            {
-                var response = await appointmentService.BookAppointmentAsync(request, ct);
-                return Results.Created($"/api/v1/appointments/{response.Id}", response);
-            }
-            catch (NotFoundException ex)
-            {
-                return Results.NotFound(new { message = ex.Message });
-            }
-            catch (DomainException ex)
-            {
-                return Results.BadRequest(new { message = ex.Message });
-            }
+            var response = await appointmentService.BookAppointmentAsync(request, ct);
+            return Results.Created($"/api/v1/appointments/{response.Id}", response);
         })
         .WithName("BookAppointment")
-        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated);
+        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated)
+        .AddEndpointFilter<ValidationFilter<BookAppointmentRequest>>();
 
         // 4. Cancel Appointment (Patient, Doctor, Admin)
         group.MapPost("/{id:guid}/cancel", async (
             Guid id,
             CancelAppointmentRequest request,
-            IValidator<CancelAppointmentRequest> validator,
             IAppointmentService appointmentService,
             CancellationToken ct) =>
         {
-            var validationResult = await validator.ValidateAsync(request, ct);
-            if (!validationResult.IsValid)
-            {
-                return Results.ValidationProblem(validationResult.ToDictionary());
-            }
-
             bool cancelled = await appointmentService.CancelAppointmentAsync(id, request.Reason, ct);
             if (!cancelled)
             {
@@ -116,25 +69,16 @@ public static class AppointmentEndpoints
             return Results.Ok(new { message = "Appointment cancelled successfully.", appointmentId = id });
         })
         .WithName("CancelAppointment")
-        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated);
+        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated)
+        .AddEndpointFilter<ValidationFilter<CancelAppointmentRequest>>();
 
         // 5. Complete Appointment (Doctor or Admin only)
         group.MapPost("/{id:guid}/complete", async (
             Guid id,
             CompleteAppointmentRequest? request,
-            IValidator<CompleteAppointmentRequest> validator,
             IAppointmentService appointmentService,
             CancellationToken ct) =>
         {
-            if (request is not null)
-            {
-                var validationResult = await validator.ValidateAsync(request, ct);
-                if (!validationResult.IsValid)
-                {
-                    return Results.ValidationProblem(validationResult.ToDictionary());
-                }
-            }
-
             bool completed = await appointmentService.CompleteAppointmentAsync(id, ct);
             if (!completed)
             {
@@ -144,6 +88,7 @@ public static class AppointmentEndpoints
             return Results.Ok(new { message = "Appointment completed successfully.", appointmentId = id });
         })
         .WithName("CompleteAppointment")
-        .RequireAuthorization(AuthorizationPolicies.RequireDoctorOrAdmin);
+        .RequireAuthorization(AuthorizationPolicies.RequireDoctorOrAdmin)
+        .AddEndpointFilter<ValidationFilter<CompleteAppointmentRequest>>();
     }
 }

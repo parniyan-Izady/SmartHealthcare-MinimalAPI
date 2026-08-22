@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartHealthcare.Application.DTOs.Doctor;
 using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Domain.Entities;
 using SmartHealthcare.Infrastructure.Persistence.DbContext;
@@ -40,53 +41,50 @@ public class DoctorRepository : GenericRepository<Doctor>, IDoctorRepository
     }
 
     public async Task<(IReadOnlyList<Doctor> Items, int TotalCount)> GetPagedDoctorsAsync(
-        string? specialty,
-        string? searchTerm,
-        bool? isActive,
-        int page,
-        int pageSize,
-        string? sortBy,
-        string? sortOrder,
+        DoctorQuery query,
         CancellationToken cancellationToken = default)
     {
-        var query = _dbContext.Doctors
+        var dbQuery = _dbContext.Doctors
             .Include(d => d.User)
             .Where(d => !d.IsDeleted);
 
-        if (!string.IsNullOrWhiteSpace(specialty))
+        if (!string.IsNullOrWhiteSpace(query.Specialty))
         {
-            query = query.Where(d => d.MedicalSpecialty.ToLower().Contains(specialty.ToLower()));
+            dbQuery = dbQuery.Where(d => d.MedicalSpecialty.ToLower().Contains(query.Specialty.ToLower()));
         }
 
-        if (!string.IsNullOrWhiteSpace(searchTerm))
+        if (!string.IsNullOrWhiteSpace(query.SearchTerm))
         {
-            var term = searchTerm.ToLower();
-            query = query.Where(d =>
+            var term = query.SearchTerm.ToLower();
+            dbQuery = dbQuery.Where(d =>
                 d.User.FirstName.ToLower().Contains(term) ||
                 d.User.LastName.ToLower().Contains(term) ||
                 d.MedicalSpecialty.ToLower().Contains(term) ||
                 d.MedicalLicenseNumber.ToLower().Contains(term));
         }
 
-        if (isActive.HasValue)
+        if (query.IsActive.HasValue)
         {
-            query = query.Where(d => d.User.IsActive == isActive.Value);
+            dbQuery = dbQuery.Where(d => d.User.IsActive == query.IsActive.Value);
         }
 
-        bool isDescending = string.Equals(sortOrder, "desc", StringComparison.OrdinalIgnoreCase);
+        bool isDescending = string.Equals(query.SortOrder, "desc", StringComparison.OrdinalIgnoreCase);
 
-        query = (sortBy?.ToLower()) switch
+        dbQuery = (query.SortBy?.ToLower()) switch
         {
-            "firstname" => isDescending ? query.OrderByDescending(d => d.User.FirstName) : query.OrderBy(d => d.User.FirstName),
-            "specialty" => isDescending ? query.OrderByDescending(d => d.MedicalSpecialty) : query.OrderBy(d => d.MedicalSpecialty),
-            "consultationfee" => isDescending ? query.OrderByDescending(d => d.ConsultationFee) : query.OrderBy(d => d.ConsultationFee),
-            _ => isDescending ? query.OrderByDescending(d => d.User.LastName) : query.OrderBy(d => d.User.LastName),
+            "firstname" => isDescending ? dbQuery.OrderByDescending(d => d.User.FirstName) : dbQuery.OrderBy(d => d.User.FirstName),
+            "specialty" => isDescending ? dbQuery.OrderByDescending(d => d.MedicalSpecialty) : dbQuery.OrderBy(d => d.MedicalSpecialty),
+            "consultationfee" => isDescending ? dbQuery.OrderByDescending(d => d.ConsultationFee) : dbQuery.OrderBy(d => d.ConsultationFee),
+            _ => isDescending ? dbQuery.OrderByDescending(d => d.User.LastName) : dbQuery.OrderBy(d => d.User.LastName),
         };
 
-        var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
+        int pageNumber = query.Page > 0 ? query.Page : 1;
+        int size = query.PageSize > 0 ? query.PageSize : 10;
+
+        var totalCount = await dbQuery.CountAsync(cancellationToken);
+        var items = await dbQuery
+            .Skip((pageNumber - 1) * size)
+            .Take(size)
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);

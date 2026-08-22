@@ -6,15 +6,7 @@ namespace SmartHealthcare.Application.Services;
 public interface IAppointmentService
 {
     Task<PagedResult<AppointmentResponse>> GetPagedAppointmentsAsync(
-        Guid? doctorId,
-        Guid? patientId,
-        string? status,
-        DateTime? fromDateUtc,
-        DateTime? toDateUtc,
-        int page,
-        int pageSize,
-        string? sortBy,
-        string? sortOrder,
+        AppointmentQuery query,
         CancellationToken cancellationToken = default);
 
     Task<AppointmentResponse?> GetAppointmentByIdAsync(

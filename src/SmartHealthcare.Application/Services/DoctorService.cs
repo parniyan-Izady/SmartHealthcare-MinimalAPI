@@ -37,21 +37,15 @@ public class DoctorService : IDoctorService
     }
 
     public async Task<PagedResult<DoctorResponse>> GetPagedDoctorsAsync(
-        string? specialty,
-        string? searchTerm,
-        bool? isActive,
-        int page,
-        int pageSize,
-        string? sortBy,
-        string? sortOrder,
+        DoctorQuery query,
         CancellationToken cancellationToken = default)
     {
-        int pageNumber = page > 0 ? page : 1;
-        int size = pageSize > 0 ? pageSize : 10;
-        string effectiveSortBy = sortBy ?? "LastName";
-        string effectiveSortOrder = sortOrder ?? "asc";
+        int pageNumber = query.Page > 0 ? query.Page : 1;
+        int size = query.PageSize > 0 ? query.PageSize : 10;
+        string effectiveSortBy = query.SortBy ?? "LastName";
+        string effectiveSortOrder = query.SortOrder ?? "asc";
 
-        string cacheKey = $"doctors:paged:spec_{specialty ?? "all"}:q_{searchTerm ?? "all"}:act_{isActive?.ToString() ?? "all"}:p_{pageNumber}:sz_{size}:sb_{effectiveSortBy}:so_{effectiveSortOrder}";
+        string cacheKey = $"doctors:paged:spec_{query.Specialty ?? "all"}:q_{query.SearchTerm ?? "all"}:act_{query.IsActive?.ToString() ?? "all"}:p_{pageNumber}:sz_{size}:sb_{effectiveSortBy}:so_{effectiveSortOrder}";
 
         // 1. Check Cache (Cache-Aside: Try Cache first)
         var cachedData = await _cacheService.GetAsync<PagedResult<DoctorResponse>>(cacheKey, cancellationToken);
@@ -61,15 +55,7 @@ public class DoctorService : IDoctorService
         }
 
         // 2. Cache Miss: Fetch from SQL Server / Repository
-        var (items, totalCount) = await _doctorRepository.GetPagedDoctorsAsync(
-            specialty,
-            searchTerm,
-            isActive,
-            pageNumber,
-            size,
-            effectiveSortBy,
-            effectiveSortOrder,
-            cancellationToken);
+        var (items, totalCount) = await _doctorRepository.GetPagedDoctorsAsync(query, cancellationToken);
 
         var dtos = _mapper.Map<IReadOnlyList<DoctorResponse>>(items);
         var result = new PagedResult<DoctorResponse>(dtos, totalCount, pageNumber, size);

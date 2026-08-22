@@ -1,8 +1,7 @@
-using FluentValidation;
+using SmartHealthcare.Api.Filters;
 using SmartHealthcare.Application.DTOs.Patient;
 using SmartHealthcare.Application.Services;
 using SmartHealthcare.Domain.Constants;
-using SmartHealthcare.Domain.Exceptions;
 
 namespace SmartHealthcare.Api.Endpoints;
 
@@ -52,43 +51,23 @@ public static class PatientEndpoints
         // 4. Create Patient (Patient registration / Receptionist / Admin)
         group.MapPost("/", async (
             CreatePatientRequest request,
-            IValidator<CreatePatientRequest> validator,
             IPatientService patientService,
             CancellationToken ct) =>
         {
-            var validationResult = await validator.ValidateAsync(request, ct);
-            if (!validationResult.IsValid)
-            {
-                return Results.ValidationProblem(validationResult.ToDictionary());
-            }
-
-            try
-            {
-                var response = await patientService.CreatePatientAsync(request, ct);
-                return Results.Created($"/api/v1/patients/{response.Id}", response);
-            }
-            catch (DomainException ex)
-            {
-                return Results.BadRequest(new { message = ex.Message });
-            }
+            var response = await patientService.CreatePatientAsync(request, ct);
+            return Results.Created($"/api/v1/patients/{response.Id}", response);
         })
         .WithName("CreatePatient")
-        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated);
+        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated)
+        .AddEndpointFilter<ValidationFilter<CreatePatientRequest>>();
 
         // 5. Update Patient (Patient self-update, Receptionist, Admin)
         group.MapPut("/{id:guid}", async (
             Guid id,
             UpdatePatientRequest request,
-            IValidator<UpdatePatientRequest> validator,
             IPatientService patientService,
             CancellationToken ct) =>
         {
-            var validationResult = await validator.ValidateAsync(request, ct);
-            if (!validationResult.IsValid)
-            {
-                return Results.ValidationProblem(validationResult.ToDictionary());
-            }
-
             var response = await patientService.UpdatePatientAsync(id, request, ct);
             if (response is null)
             {
@@ -98,7 +77,8 @@ public static class PatientEndpoints
             return Results.Ok(response);
         })
         .WithName("UpdatePatient")
-        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated);
+        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated)
+        .AddEndpointFilter<ValidationFilter<UpdatePatientRequest>>();
 
         // 6. Delete Patient (Admin only)
         group.MapDelete("/{id:guid}", async (Guid id, IPatientService patientService, CancellationToken ct) =>
