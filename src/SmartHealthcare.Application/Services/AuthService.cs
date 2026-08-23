@@ -1,5 +1,6 @@
 using SmartHealthcare.Application.Common.Interfaces;
 using SmartHealthcare.Application.DTOs.Auth;
+using SmartHealthcare.Domain.Enums;
 using SmartHealthcare.Domain.Exceptions;
 
 namespace SmartHealthcare.Application.Services;
@@ -25,13 +26,16 @@ public class AuthService : IAuthService
             throw new DomainException($"Email '{request.Email}' is already registered.");
         }
 
+        string role = UserRole.Patient.ToString();
+
         var (succeeded, userId, errors) = await _identityService.CreateUserAsync(
             request.Email,
             request.Password,
             request.FirstName,
             request.LastName,
-            request.Role.ToString(),
-            cancellationToken);
+            role,
+            phoneNumber: null,
+            cancellationToken: cancellationToken);
 
         if (!succeeded)
         {
@@ -39,8 +43,8 @@ public class AuthService : IAuthService
             throw new DomainException($"User registration failed: {errorList}");
         }
 
-        var token = _jwtTokenGenerator.GenerateToken(userId, request.Email, request.FirstName, request.LastName, request.Role.ToString());
-        return new AuthResponse(userId, $"{request.FirstName} {request.LastName}".Trim(), request.Email, request.Role.ToString(), token);
+        var token = _jwtTokenGenerator.GenerateToken(userId, request.Email, request.FirstName, request.LastName, role);
+        return new AuthResponse(userId, $"{request.FirstName} {request.LastName}".Trim(), request.Email, role, token);
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)

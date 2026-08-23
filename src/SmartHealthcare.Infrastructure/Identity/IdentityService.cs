@@ -20,6 +20,7 @@ public class IdentityService : IIdentityService
         string firstName,
         string lastName,
         string role,
+        string? phoneNumber = null,
         CancellationToken cancellationToken = default)
     {
         var user = new ApplicationUser
@@ -27,6 +28,7 @@ public class IdentityService : IIdentityService
             Id = Guid.NewGuid(),
             UserName = email,
             Email = email,
+            PhoneNumber = phoneNumber,
             FirstName = firstName,
             LastName = lastName,
             Role = role,
@@ -66,6 +68,7 @@ public class IdentityService : IIdentityService
             user.LastName,
             $"{user.FirstName} {user.LastName}".Trim(),
             user.Email ?? string.Empty,
+            user.PhoneNumber,
             user.Role,
             user.IsActive);
 
@@ -83,6 +86,7 @@ public class IdentityService : IIdentityService
             user.LastName,
             $"{user.FirstName} {user.LastName}".Trim(),
             user.Email ?? string.Empty,
+            user.PhoneNumber,
             user.Role,
             user.IsActive);
     }
@@ -102,6 +106,7 @@ public class IdentityService : IIdentityService
                 u.LastName,
                 $"{u.FirstName} {u.LastName}".Trim(),
                 u.Email ?? string.Empty,
+                u.PhoneNumber,
                 u.Role,
                 u.IsActive));
     }
@@ -113,6 +118,18 @@ public class IdentityService : IIdentityService
 
         user.FirstName = firstName;
         user.LastName = lastName;
+        user.UpdatedAtUtc = DateTime.UtcNow;
+
+        var result = await _userManager.UpdateAsync(user);
+        return result.Succeeded;
+    }
+
+    public async Task<bool> UpdatePhoneNumberAsync(Guid userId, string phoneNumber, CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user == null) return false;
+
+        user.PhoneNumber = phoneNumber;
         user.UpdatedAtUtc = DateTime.UtcNow;
 
         var result = await _userManager.UpdateAsync(user);

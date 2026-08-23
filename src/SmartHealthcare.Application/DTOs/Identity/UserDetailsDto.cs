@@ -6,5 +6,6 @@ public record UserDetailsDto(
     string LastName,
     string FullName,
     string Email,
+    string? PhoneNumber,
     string Role,
     bool IsActive);

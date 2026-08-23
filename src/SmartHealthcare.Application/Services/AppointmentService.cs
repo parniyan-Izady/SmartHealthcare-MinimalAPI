@@ -1,7 +1,7 @@
-using AutoMapper;
 using SmartHealthcare.Application.Common.Interfaces;
 using SmartHealthcare.Application.DTOs.Appointment;
 using SmartHealthcare.Application.DTOs.Common;
+using SmartHealthcare.Application.Mappings.Appointment;
 using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Domain.Entities;
 using SmartHealthcare.Domain.Exceptions;
@@ -14,23 +14,23 @@ public class AppointmentService : IAppointmentService
     private readonly IPatientRepository _patientRepository;
     private readonly IDoctorRepository _doctorRepository;
     private readonly IIdentityService _identityService;
+    private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IMapper _mapper;
 
     public AppointmentService(
         IAppointmentRepository appointmentRepository,
         IPatientRepository patientRepository,
         IDoctorRepository doctorRepository,
         IIdentityService identityService,
-        IUnitOfWork unitOfWork,
-        IMapper mapper)
+        ICurrentUserService currentUserService,
+        IUnitOfWork unitOfWork)
     {
         _appointmentRepository = appointmentRepository;
         _patientRepository = patientRepository;
         _doctorRepository = doctorRepository;
         _identityService = identityService;
+        _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
-        _mapper = mapper;
     }
 
     public async Task<PagedResult<AppointmentResponse>> GetPagedAppointmentsAsync(
@@ -40,7 +40,40 @@ public class AppointmentService : IAppointmentService
         int pageNumber = query.Page > 0 ? query.Page : 1;
         int size = query.PageSize > 0 ? query.PageSize : 10;
 
-        var (items, totalCount) = await _appointmentRepository.GetPagedAppointmentsAsync(query, cancellationToken);
+        var effectiveQuery = query;
+
+        if (_currentUserService.IsPatient)
+        {
+            if (!_currentUserService.UserId.HasValue)
+            {
+                throw new ForbiddenException("Authenticated user context is required.");
+            }
+
+            var patient = await _patientRepository.GetByUserIdAsync(_currentUserService.UserId.Value, cancellationToken);
+            if (patient is null)
+            {
+                return new PagedResult<AppointmentResponse>(Array.Empty<AppointmentResponse>(), 0, pageNumber, size);
+            }
+
+            effectiveQuery = query with { PatientId = patient.Id };
+        }
+        else if (_currentUserService.IsDoctor)
+        {
+            if (!_currentUserService.UserId.HasValue)
+            {
+                throw new ForbiddenException("Authenticated user context is required.");
+            }
+
+            var doctor = await _doctorRepository.GetByUserIdAsync(_currentUserService.UserId.Value, cancellationToken);
+            if (doctor is null)
+            {
+                return new PagedResult<AppointmentResponse>(Array.Empty<AppointmentResponse>(), 0, pageNumber, size);
+            }
+
+            effectiveQuery = query with { DoctorId = doctor.Id };
+        }
+
+        var (items, totalCount) = await _appointmentRepository.GetPagedAppointmentsAsync(effectiveQuery, cancellationToken);
 
         var userIds = items.Select(a => a.Patient?.UserId)
             .Concat(items.Select(a => a.Doctor?.UserId))
@@ -64,17 +97,7 @@ public class AppointmentService : IAppointmentService
                 doctorName = $"Dr. {dUser.FullName}".Trim();
             }
 
-            return new AppointmentResponse(
-                a.Id,
-                a.PatientId,
-                patientName,
-                a.DoctorId,
-                doctorName,
-                a.AppointmentStartUtc,
-                a.AppointmentEndUtc,
-                a.Status.ToString(),
-                a.ReasonForVisit,
-                a.CancellationReason);
+            return a.ToResponse(patientName, doctorName);
         }).ToList();
 
         return new PagedResult<AppointmentResponse>(dtos, totalCount, pageNumber, size);
@@ -88,6 +111,21 @@ public class AppointmentService : IAppointmentService
         if (appointment is null)
         {
             return null;
+        }
+
+        if (_currentUserService.IsPatient)
+        {
+            if (appointment.Patient == null || appointment.Patient.UserId != _currentUserService.UserId)
+            {
+                throw new ForbiddenException("You do not have permission to view another patient's appointment.");
+            }
+        }
+        else if (_currentUserService.IsDoctor)
+        {
+            if (appointment.Doctor == null || appointment.Doctor.UserId != _currentUserService.UserId)
+            {
+                throw new ForbiddenException("You do not have permission to view another doctor's appointment.");
+            }
         }
 
         string patientName = "Unknown Patient";
@@ -104,41 +142,54 @@ public class AppointmentService : IAppointmentService
             if (dUser != null) doctorName = $"Dr. {dUser.FullName}".Trim();
         }
 
-        return new AppointmentResponse(
-            appointment.Id,
-            appointment.PatientId,
-            patientName,
-            appointment.DoctorId,
-            doctorName,
-            appointment.AppointmentStartUtc,
-            appointment.AppointmentEndUtc,
-            appointment.Status.ToString(),
-            appointment.ReasonForVisit,
-            appointment.CancellationReason);
+        return appointment.ToResponse(patientName, doctorName);
     }
 
     public async Task<AppointmentResponse> BookAppointmentAsync(
         BookAppointmentRequest request,
         CancellationToken cancellationToken = default)
     {
-        var patient = await _patientRepository.GetByIdAsync(request.PatientId, cancellationToken);
-        if (patient is null)
+        var effectiveRequest = request;
+
+        if (_currentUserService.IsPatient)
         {
-            throw new NotFoundException("Patient", request.PatientId);
+            if (!_currentUserService.UserId.HasValue)
+            {
+                throw new ForbiddenException("Authenticated user context is required.");
+            }
+
+            var currentPatient = await _patientRepository.GetByUserIdAsync(_currentUserService.UserId.Value, cancellationToken);
+            if (currentPatient is null)
+            {
+                throw new NotFoundException(nameof(Patient), _currentUserService.UserId.Value);
+            }
+
+            // Enforce authenticated patient ID to prevent spoofing
+            effectiveRequest = request with { PatientId = currentPatient.Id };
+        }
+        else if (_currentUserService.IsDoctor)
+        {
+            throw new ForbiddenException("Doctors are not permitted to book patient appointments.");
         }
 
-        var doctor = await _doctorRepository.GetWithDetailsAsync(request.DoctorId, cancellationToken);
+        var patient = await _patientRepository.GetByIdAsync(effectiveRequest.PatientId, cancellationToken);
+        if (patient is null)
+        {
+            throw new NotFoundException("Patient", effectiveRequest.PatientId);
+        }
+
+        var doctor = await _doctorRepository.GetWithDetailsAsync(effectiveRequest.DoctorId, cancellationToken);
         if (doctor is null)
         {
-            throw new NotFoundException("Doctor", request.DoctorId);
+            throw new NotFoundException("Doctor", effectiveRequest.DoctorId);
         }
 
         // Check for overlapping appointments
         var existingAppointments = await _appointmentRepository.GetDoctorAppointmentsForDateAsync(
-            request.DoctorId, request.StartTimeUtc, cancellationToken);
+            effectiveRequest.DoctorId, effectiveRequest.StartTimeUtc, cancellationToken);
 
         bool isOverlapping = existingAppointments.Any(a =>
-            a.AppointmentStartUtc < request.EndTimeUtc && request.StartTimeUtc < a.AppointmentEndUtc);
+            a.AppointmentStartUtc < effectiveRequest.EndTimeUtc && effectiveRequest.StartTimeUtc < a.AppointmentEndUtc);
 
         if (isOverlapping)
         {
@@ -146,11 +197,11 @@ public class AppointmentService : IAppointmentService
         }
 
         var appointment = new Appointment(
-            request.PatientId,
-            request.DoctorId,
-            request.StartTimeUtc,
-            request.EndTimeUtc,
-            request.ReasonForVisit
+            effectiveRequest.PatientId,
+            effectiveRequest.DoctorId,
+            effectiveRequest.StartTimeUtc,
+            effectiveRequest.EndTimeUtc,
+            effectiveRequest.ReasonForVisit
         );
 
         await _appointmentRepository.AddAsync(appointment, cancellationToken);
@@ -159,17 +210,10 @@ public class AppointmentService : IAppointmentService
         var pUser = await _identityService.GetUserDetailsAsync(patient.UserId, cancellationToken);
         var dUser = await _identityService.GetUserDetailsAsync(doctor.UserId, cancellationToken);
 
-        return new AppointmentResponse(
-            appointment.Id,
-            appointment.PatientId,
-            pUser?.FullName ?? "Unknown Patient",
-            appointment.DoctorId,
-            dUser != null ? $"Dr. {dUser.FullName}".Trim() : "Unknown Doctor",
-            appointment.AppointmentStartUtc,
-            appointment.AppointmentEndUtc,
-            appointment.Status.ToString(),
-            appointment.ReasonForVisit,
-            appointment.CancellationReason);
+        string patientName = pUser?.FullName ?? "Unknown Patient";
+        string doctorName = dUser != null ? $"Dr. {dUser.FullName}".Trim() : "Unknown Doctor";
+
+        return appointment.ToResponse(patientName, doctorName);
     }
 
     public async Task<bool> CancelAppointmentAsync(
@@ -177,10 +221,25 @@ public class AppointmentService : IAppointmentService
         string reason,
         CancellationToken cancellationToken = default)
     {
-        var appointment = await _appointmentRepository.GetByIdAsync(id, cancellationToken);
+        var appointment = await _appointmentRepository.GetWithDetailsAsync(id, cancellationToken);
         if (appointment is null)
         {
             return false;
+        }
+
+        if (_currentUserService.IsPatient)
+        {
+            if (appointment.Patient == null || appointment.Patient.UserId != _currentUserService.UserId)
+            {
+                throw new ForbiddenException("You can only cancel your own appointments.");
+            }
+        }
+        else if (_currentUserService.IsDoctor)
+        {
+            if (appointment.Doctor == null || appointment.Doctor.UserId != _currentUserService.UserId)
+            {
+                throw new ForbiddenException("You cannot cancel another doctor's appointments.");
+            }
         }
 
         appointment.Cancel(reason);
@@ -194,10 +253,22 @@ public class AppointmentService : IAppointmentService
         Guid id,
         CancellationToken cancellationToken = default)
     {
-        var appointment = await _appointmentRepository.GetByIdAsync(id, cancellationToken);
+        var appointment = await _appointmentRepository.GetWithDetailsAsync(id, cancellationToken);
         if (appointment is null)
         {
             return false;
+        }
+
+        if (_currentUserService.IsDoctor)
+        {
+            if (appointment.Doctor == null || appointment.Doctor.UserId != _currentUserService.UserId)
+            {
+                throw new ForbiddenException("You can only complete your own appointments.");
+            }
+        }
+        else if (!_currentUserService.IsAdmin)
+        {
+            throw new ForbiddenException("Only the assigned doctor or an administrator can complete an appointment.");
         }
 
         appointment.Complete();

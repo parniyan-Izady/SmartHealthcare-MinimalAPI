@@ -10,6 +10,7 @@ public interface IIdentityService
         string firstName,
         string lastName,
         string role,
+        string? phoneNumber = null,
         CancellationToken cancellationToken = default);
 
     Task<(bool Succeeded, UserDetailsDto? User, IEnumerable<string> Errors)> ValidateUserCredentialsAsync(
@@ -22,6 +23,8 @@ public interface IIdentityService
     Task<IReadOnlyDictionary<Guid, UserDetailsDto>> GetUsersDetailsAsync(IEnumerable<Guid> userIds, CancellationToken cancellationToken = default);
 
     Task<bool> UpdateUserAsync(Guid userId, string firstName, string lastName, CancellationToken cancellationToken = default);
+
+    Task<bool> UpdatePhoneNumberAsync(Guid userId, string phoneNumber, CancellationToken cancellationToken = default);
 
     Task<bool> SetUserActiveStatusAsync(Guid userId, bool isActive, CancellationToken cancellationToken = default);
 

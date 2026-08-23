@@ -35,8 +35,9 @@ public class GlobalExceptionHandlingMiddleware
         var statusCode = exception switch
         {
             NotFoundException => HttpStatusCode.NotFound,
-            DomainException => HttpStatusCode.BadRequest,
+            ForbiddenException => HttpStatusCode.Forbidden,
             UnauthorizedAccessException => HttpStatusCode.Unauthorized,
+            DomainException => HttpStatusCode.BadRequest,
             _ => HttpStatusCode.InternalServerError
         };
 

@@ -8,7 +8,6 @@ using SmartHealthcare.Application.Services;
 using SmartHealthcare.Infrastructure.Identity;
 using SmartHealthcare.Infrastructure.Caching;
 using SmartHealthcare.Infrastructure.Persistence.UnitOfWork;
-using SmartHealthcare.Infrastructure.Persistence.AdoNet;
 using SmartHealthcare.Infrastructure.Persistence.DbContext;
 using SmartHealthcare.Infrastructure.Persistence.Repositories;
 using SmartHealthcare.Infrastructure.Security;
@@ -40,6 +39,8 @@ public static class DependencyInjection
         .AddDefaultTokenProviders();
 
         services.AddScoped<IIdentityService, IdentityService>();
+        services.AddHttpContextAccessor();
+        services.AddScoped<ICurrentUserService, CurrentUserService>();
 
         // Repositories & Unit Of Work
         services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
@@ -47,10 +48,6 @@ public static class DependencyInjection
         services.AddScoped<IPatientRepository, PatientRepository>();
         services.AddScoped<IDoctorRepository, DoctorRepository>();
         services.AddScoped<IAppointmentRepository, AppointmentRepository>();
-
-        // ADO.NET Registration (CQRS Read Model Optimization)
-        services.AddSingleton<ISqlConnectionFactory>(new SqlConnectionFactory(connectionString));
-        services.AddScoped<IPatientReportService, AdoPatientReportService>();
 
         // Security & JWT
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();

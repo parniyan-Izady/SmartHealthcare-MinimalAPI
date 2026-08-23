@@ -48,7 +48,7 @@ public static class PatientEndpoints
         .WithName("GetPatientByNationalCode")
         .RequireAuthorization(AuthorizationPolicies.RequireStaff);
 
-        // 4. Create Patient (Patient registration / Receptionist / Admin)
+        // 4. Create Patient (Admin only)
         group.MapPost("/", async (
             CreatePatientRequest request,
             IPatientService patientService,
@@ -58,7 +58,7 @@ public static class PatientEndpoints
             return Results.Created($"/api/v1/patients/{response.Id}", response);
         })
         .WithName("CreatePatient")
-        .RequireAuthorization(AuthorizationPolicies.RequireAuthenticated)
+        .RequireAuthorization(AuthorizationPolicies.RequireAdmin)
         .AddEndpointFilter<ValidationFilter<CreatePatientRequest>>();
 
         // 5. Update Patient (Patient self-update, Receptionist, Admin)
@@ -94,10 +94,10 @@ public static class PatientEndpoints
         .WithName("DeletePatient")
         .RequireAuthorization(AuthorizationPolicies.RequireAdmin);
 
-        // 7. ADO.NET High-Performance Report (Doctor, Admin)
-        group.MapGet("/reports/ado", async (IPatientReportService reportService, CancellationToken ct) =>
+        // 7. Patient Report (Doctor, Admin)
+        group.MapGet("/reports/ado", async (IPatientService patientService, CancellationToken ct) =>
         {
-            var report = await reportService.GetHighPerformancePatientReportAsync(ct);
+            var report = await patientService.GetAdoPatientReportAsync(ct);
             return Results.Ok(report);
         })
         .WithName("GetAdoPatientReport")

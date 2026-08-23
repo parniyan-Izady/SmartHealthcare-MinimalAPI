@@ -1,7 +1,7 @@
-using AutoMapper;
 using SmartHealthcare.Application.Common.Interfaces;
 using SmartHealthcare.Application.DTOs.Common;
 using SmartHealthcare.Application.DTOs.Doctor;
+using SmartHealthcare.Application.Mappings.Doctor;
 using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Domain.Entities;
 using SmartHealthcare.Domain.Enums;
@@ -13,8 +13,8 @@ public class DoctorService : IDoctorService
 {
     private readonly IDoctorRepository _doctorRepository;
     private readonly IIdentityService _identityService;
+    private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IMapper _mapper;
     private readonly ICacheService _cacheService;
 
     private static readonly TimeSpan DoctorsCacheTtl = TimeSpan.FromMinutes(5);
@@ -22,14 +22,14 @@ public class DoctorService : IDoctorService
     public DoctorService(
         IDoctorRepository doctorRepository,
         IIdentityService identityService,
+        ICurrentUserService currentUserService,
         IUnitOfWork unitOfWork,
-        IMapper mapper,
         ICacheService cacheService)
     {
         _doctorRepository = doctorRepository;
         _identityService = identityService;
+        _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
-        _mapper = mapper;
         _cacheService = cacheService;
     }
 
@@ -60,16 +60,7 @@ public class DoctorService : IDoctorService
         var dtos = items.Select(d =>
         {
             usersMap.TryGetValue(d.UserId, out var user);
-            return new DoctorResponse(
-                d.Id,
-                d.UserId,
-                user?.FullName ?? "Unknown",
-                user?.Email ?? string.Empty,
-                d.MedicalLicenseNumber,
-                d.MedicalSpecialty,
-                d.ConsultationFee,
-                d.OfficeAddress,
-                user?.IsActive ?? true);
+            return d.ToResponse(user);
         }).ToList();
 
         var result = new PagedResult<DoctorResponse>(dtos, totalCount, pageNumber, size);
@@ -98,16 +89,7 @@ public class DoctorService : IDoctorService
         return doctors.Select(d =>
         {
             usersMap.TryGetValue(d.UserId, out var user);
-            return new DoctorResponse(
-                d.Id,
-                d.UserId,
-                user?.FullName ?? "Unknown",
-                user?.Email ?? string.Empty,
-                d.MedicalLicenseNumber,
-                d.MedicalSpecialty,
-                d.ConsultationFee,
-                d.OfficeAddress,
-                user?.IsActive ?? true);
+            return d.ToResponse(user);
         }).ToList();
     }
 
@@ -130,16 +112,7 @@ public class DoctorService : IDoctorService
 
         var user = await _identityService.GetUserDetailsAsync(doctor.UserId, cancellationToken);
 
-        var response = new DoctorResponse(
-            doctor.Id,
-            doctor.UserId,
-            user?.FullName ?? "Unknown",
-            user?.Email ?? string.Empty,
-            doctor.MedicalLicenseNumber,
-            doctor.MedicalSpecialty,
-            doctor.ConsultationFee,
-            doctor.OfficeAddress,
-            user?.IsActive ?? true);
+        var response = doctor.ToResponse(user);
 
         await _cacheService.SetAsync(cacheKey, response, DoctorsCacheTtl, cancellationToken);
         return response;
@@ -149,6 +122,11 @@ public class DoctorService : IDoctorService
         CreateDoctorRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!_currentUserService.IsAdmin)
+        {
+            throw new ForbiddenException("Only administrators can create doctor profiles.");
+        }
+
         var existingDoctor = await _doctorRepository.GetByLicenseNumberAsync(request.MedicalLicenseNumber, cancellationToken);
         if (existingDoctor is not null)
         {
@@ -167,7 +145,8 @@ public class DoctorService : IDoctorService
             request.FirstName,
             request.LastName,
             UserRole.Doctor.ToString(),
-            cancellationToken);
+            phoneNumber: null,
+            cancellationToken: cancellationToken);
 
         if (!succeeded)
         {
@@ -185,16 +164,7 @@ public class DoctorService : IDoctorService
             // Invalidate default doctor list cache
             await _cacheService.RemoveAsync("doctors:paged:spec_all:q_all:act_all:p_1:sz_10:sb_LastName:so_asc", cancellationToken);
 
-            return new DoctorResponse(
-                doctor.Id,
-                doctor.UserId,
-                $"{request.FirstName} {request.LastName}".Trim(),
-                request.Email,
-                doctor.MedicalLicenseNumber,
-                doctor.MedicalSpecialty,
-                doctor.ConsultationFee,
-                doctor.OfficeAddress,
-                true);
+            return doctor.ToResponse($"{request.FirstName} {request.LastName}".Trim(), request.Email, true);
         }
         catch
         {
@@ -214,6 +184,16 @@ public class DoctorService : IDoctorService
             return null;
         }
 
+        if (_currentUserService.IsDoctor && doctor.UserId != _currentUserService.UserId)
+        {
+            throw new ForbiddenException("You can only update your own doctor profile.");
+        }
+
+        if (_currentUserService.IsPatient)
+        {
+            throw new ForbiddenException("Patients are not permitted to update doctor profiles.");
+        }
+
         // Domain construction / entity property update
         typeof(Doctor).GetProperty(nameof(Doctor.MedicalSpecialty))?.SetValue(doctor, request.MedicalSpecialty);
         typeof(Doctor).GetProperty(nameof(Doctor.ConsultationFee))?.SetValue(doctor, request.ConsultationFee);
@@ -223,7 +203,7 @@ public class DoctorService : IDoctorService
         // Update User name if provided
         if (!string.IsNullOrWhiteSpace(request.FirstName) || !string.IsNullOrWhiteSpace(request.LastName))
         {
-            await _identityService.UpdateUserNameAsync(doctor.UserId, request.FirstName, request.LastName, cancellationToken);
+            await _identityService.UpdateUserAsync(doctor.UserId, request.FirstName, request.LastName, cancellationToken);
         }
 
         _doctorRepository.Update(doctor);
@@ -235,22 +215,18 @@ public class DoctorService : IDoctorService
 
         var user = await _identityService.GetUserDetailsAsync(doctor.UserId, cancellationToken);
 
-        return new DoctorResponse(
-            doctor.Id,
-            doctor.UserId,
-            user?.FullName ?? "Unknown",
-            user?.Email ?? string.Empty,
-            doctor.MedicalLicenseNumber,
-            doctor.MedicalSpecialty,
-            doctor.ConsultationFee,
-            doctor.OfficeAddress,
-            user?.IsActive ?? true);
+        return doctor.ToResponse(user);
     }
 
     public async Task<bool> DeleteDoctorAsync(
         Guid id,
         CancellationToken cancellationToken = default)
     {
+        if (!_currentUserService.IsAdmin)
+        {
+            throw new ForbiddenException("Only administrators can delete doctor profiles.");
+        }
+
         var doctor = await _doctorRepository.GetByIdAsync(id, cancellationToken);
         if (doctor is null)
         {
