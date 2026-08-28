@@ -195,10 +195,7 @@ public class DoctorService : IDoctorService
         }
 
         // Domain construction / entity property update
-        typeof(Doctor).GetProperty(nameof(Doctor.MedicalSpecialty))?.SetValue(doctor, request.MedicalSpecialty);
-        typeof(Doctor).GetProperty(nameof(Doctor.ConsultationFee))?.SetValue(doctor, request.ConsultationFee);
-        typeof(Doctor).GetProperty(nameof(Doctor.OfficeAddress))?.SetValue(doctor, request.OfficeAddress);
-        doctor.MarkUpdated();
+        doctor.UpdateDetails(request.MedicalSpecialty, request.ConsultationFee, request.OfficeAddress);
 
         // Update User name if provided
         if (!string.IsNullOrWhiteSpace(request.FirstName) || !string.IsNullOrWhiteSpace(request.LastName))

@@ -22,4 +22,12 @@ public class Doctor : BaseEntity
         ConsultationFee = consultationFee;
         OfficeAddress = officeAddress;
     }
+
+    public void UpdateDetails(string specialty, decimal consultationFee, string officeAddress)
+    {
+        MedicalSpecialty = specialty;
+        ConsultationFee = consultationFee;
+        OfficeAddress = officeAddress;
+        MarkUpdated();
+    }
 }
