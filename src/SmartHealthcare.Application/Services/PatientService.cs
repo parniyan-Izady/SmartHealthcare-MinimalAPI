@@ -183,7 +183,7 @@ public class PatientService : IPatientService
         return true;
     }
 
-    public async Task<IReadOnlyList<PatientReportResponse>> GetAdoPatientReportAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<PatientReportResponse>> GetPatientReportsAsync(CancellationToken cancellationToken = default)
     {
         return await _patientRepository.GetPatientReportsAsync(cancellationToken);
     }

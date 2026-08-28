@@ -10,5 +10,5 @@ public interface IPatientService
     Task<IReadOnlyList<PatientResponse>> GetAllPatientsAsync(CancellationToken cancellationToken = default);
     Task<PatientResponse?> UpdatePatientAsync(Guid id, UpdatePatientRequest request, CancellationToken cancellationToken = default);
     Task<bool> DeletePatientAsync(Guid id, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<PatientReportResponse>> GetAdoPatientReportAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PatientReportResponse>> GetPatientReportsAsync(CancellationToken cancellationToken = default);
 }

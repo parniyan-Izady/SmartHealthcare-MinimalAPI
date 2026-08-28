@@ -94,13 +94,13 @@ public static class PatientEndpoints
         .WithName("DeletePatient")
         .RequireAuthorization(AuthorizationPolicies.RequireAdmin);
 
-        // 7. Patient Report (Doctor, Admin)
-        group.MapGet("/reports/ado", async (IPatientService patientService, CancellationToken ct) =>
+        // 7. Patient Report (Doctor, Admin) - EF Core LINQ Projection
+        group.MapGet("/reports", async (IPatientService patientService, CancellationToken ct) =>
         {
-            var report = await patientService.GetAdoPatientReportAsync(ct);
+            var report = await patientService.GetPatientReportsAsync(ct);
             return Results.Ok(report);
         })
-        .WithName("GetAdoPatientReport")
+        .WithName("GetPatientReport")
         .RequireAuthorization(AuthorizationPolicies.RequireDoctorOrAdmin);
     }
 }
