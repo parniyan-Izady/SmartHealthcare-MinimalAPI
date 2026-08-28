@@ -208,13 +208,7 @@ public class AppointmentService : IAppointmentService
             throw new DomainException("The selected doctor already has an appointment scheduled at this time.");
         }
 
-        var appointment = new Appointment(
-            effectiveRequest.PatientId,
-            effectiveRequest.DoctorId,
-            effectiveRequest.StartTimeUtc,
-            effectiveRequest.EndTimeUtc,
-            effectiveRequest.ReasonForVisit
-        );
+        var appointment = effectiveRequest.ToEntity();
 
         await _appointmentRepository.AddAsync(appointment, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);

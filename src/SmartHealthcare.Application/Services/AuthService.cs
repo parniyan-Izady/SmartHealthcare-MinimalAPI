@@ -1,5 +1,6 @@
 using SmartHealthcare.Application.Common.Interfaces;
 using SmartHealthcare.Application.DTOs.Auth;
+using SmartHealthcare.Application.Mappings.Patient;
 using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Domain.Entities;
 using SmartHealthcare.Domain.Enums;
@@ -59,13 +60,7 @@ public class AuthService : IAuthService
 
         try
         {
-            var patient = new Patient(
-                userId,
-                request.NationalCode,
-                request.DateOfBirth,
-                request.Gender,
-                request.MedicalInsuranceNumber,
-                request.BloodGroup);
+            var patient = request.ToEntity(userId);
 
             await _patientRepository.AddAsync(patient, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);

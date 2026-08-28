@@ -65,13 +65,7 @@ public class PatientService : IPatientService
 
         try
         {
-            var patient = new Patient(
-                userId,
-                request.NationalCode,
-                request.DateOfBirth,
-                request.Gender,
-                request.MedicalInsuranceNumber,
-                request.BloodGroup);
+            var patient = request.ToEntity(userId);
 
             await _patientRepository.AddAsync(patient, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);

@@ -156,7 +156,7 @@ public class DoctorService : IDoctorService
 
         try
         {
-            var doctor = new Doctor(userId, request.MedicalLicenseNumber, request.MedicalSpecialty, request.ConsultationFee, request.OfficeAddress);
+            var doctor = request.ToEntity(userId);
             await _doctorRepository.AddAsync(doctor, cancellationToken);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);

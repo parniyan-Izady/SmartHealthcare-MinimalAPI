@@ -6,7 +6,17 @@ namespace SmartHealthcare.Application.Mappings.Doctor;
 
 public static class DoctorMappings
 {
-    public static DoctorResponse ToResponse(this SmartHealthcare.Domain.Entities.Doctor doctor, UserDetailsDto? user)
+    public static Domain.Entities.Doctor ToEntity(this CreateDoctorRequest request, Guid userId)
+    {
+        return new Domain.Entities.Doctor(
+            userId,
+            request.MedicalLicenseNumber,
+            request.MedicalSpecialty,
+            request.ConsultationFee,
+            request.OfficeAddress);
+    }
+
+    public static DoctorResponse ToResponse(this Domain.Entities.Doctor doctor, UserDetailsDto? user)
     {
         return new DoctorResponse(
             doctor.Id,
