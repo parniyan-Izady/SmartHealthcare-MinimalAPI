@@ -38,6 +38,11 @@ public class AppointmentService : IAppointmentService
         AppointmentQuery query,
         CancellationToken cancellationToken = default)
     {
+        if (!_currentUserService.IsInRole(UserRole.Admin, UserRole.Doctor, UserRole.Nurse, UserRole.Receptionist, UserRole.Patient))
+        {
+            throw new ForbiddenException("You are not authorized to perform this action.");
+        }
+
         int pageNumber = query.Page > 0 ? query.Page : 1;
         int size = query.PageSize > 0 ? query.PageSize : 10;
 
@@ -47,7 +52,7 @@ public class AppointmentService : IAppointmentService
         {
             if (!_currentUserService.UserId.HasValue)
             {
-                throw new ForbiddenException("Authenticated user context is required.");
+                throw new ForbiddenException("You are not authorized to perform this action.");
             }
 
             var patient = await _patientRepository.GetByUserIdAsync(_currentUserService.UserId.Value, cancellationToken);
@@ -62,7 +67,7 @@ public class AppointmentService : IAppointmentService
         {
             if (!_currentUserService.UserId.HasValue)
             {
-                throw new ForbiddenException("Authenticated user context is required.");
+                throw new ForbiddenException("You are not authorized to perform this action.");
             }
 
             var doctor = await _doctorRepository.GetByUserIdAsync(_currentUserService.UserId.Value, cancellationToken);
@@ -108,6 +113,11 @@ public class AppointmentService : IAppointmentService
         Guid id,
         CancellationToken cancellationToken = default)
     {
+        if (!_currentUserService.IsInRole(UserRole.Admin, UserRole.Doctor, UserRole.Nurse, UserRole.Receptionist, UserRole.Patient))
+        {
+            throw new ForbiddenException("You are not authorized to perform this action.");
+        }
+
         var appointment = await _appointmentRepository.GetWithDetailsAsync(id, cancellationToken);
         if (appointment is null)
         {
@@ -118,14 +128,14 @@ public class AppointmentService : IAppointmentService
         {
             if (appointment.Patient == null || appointment.Patient.UserId != _currentUserService.UserId)
             {
-                throw new ForbiddenException("You do not have permission to view another patient's appointment.");
+                throw new ForbiddenException("You are not authorized to perform this action.");
             }
         }
         else if (_currentUserService.IsInRole(UserRole.Doctor))
         {
             if (appointment.Doctor == null || appointment.Doctor.UserId != _currentUserService.UserId)
             {
-                throw new ForbiddenException("You do not have permission to view another doctor's appointment.");
+                throw new ForbiddenException("You are not authorized to perform this action.");
             }
         }
 
@@ -150,13 +160,18 @@ public class AppointmentService : IAppointmentService
         BookAppointmentRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!_currentUserService.IsInRole(UserRole.Admin, UserRole.Receptionist, UserRole.Patient))
+        {
+            throw new ForbiddenException("You are not authorized to perform this action.");
+        }
+
         var effectiveRequest = request;
 
         if (_currentUserService.IsInRole(UserRole.Patient))
         {
             if (!_currentUserService.UserId.HasValue)
             {
-                throw new ForbiddenException("Authenticated user context is required.");
+                throw new ForbiddenException("You are not authorized to perform this action.");
             }
 
             var currentPatient = await _patientRepository.GetByUserIdAsync(_currentUserService.UserId.Value, cancellationToken);
@@ -167,10 +182,6 @@ public class AppointmentService : IAppointmentService
 
             // Enforce authenticated patient ID to prevent spoofing
             effectiveRequest = request with { PatientId = currentPatient.Id };
-        }
-        else if (_currentUserService.IsInRole(UserRole.Doctor))
-        {
-            throw new ForbiddenException("Doctors are not permitted to book patient appointments.");
         }
 
         var patient = await _patientRepository.GetByIdAsync(effectiveRequest.PatientId, cancellationToken);
@@ -222,6 +233,11 @@ public class AppointmentService : IAppointmentService
         string reason,
         CancellationToken cancellationToken = default)
     {
+        if (!_currentUserService.IsInRole(UserRole.Admin, UserRole.Receptionist, UserRole.Doctor, UserRole.Patient))
+        {
+            throw new ForbiddenException("You are not authorized to perform this action.");
+        }
+
         var appointment = await _appointmentRepository.GetWithDetailsAsync(id, cancellationToken);
         if (appointment is null)
         {
@@ -232,14 +248,14 @@ public class AppointmentService : IAppointmentService
         {
             if (appointment.Patient == null || appointment.Patient.UserId != _currentUserService.UserId)
             {
-                throw new ForbiddenException("You can only cancel your own appointments.");
+                throw new ForbiddenException("You are not authorized to perform this action.");
             }
         }
         else if (_currentUserService.IsInRole(UserRole.Doctor))
         {
             if (appointment.Doctor == null || appointment.Doctor.UserId != _currentUserService.UserId)
             {
-                throw new ForbiddenException("You cannot cancel another doctor's appointments.");
+                throw new ForbiddenException("You are not authorized to perform this action.");
             }
         }
 
@@ -254,6 +270,11 @@ public class AppointmentService : IAppointmentService
         Guid id,
         CancellationToken cancellationToken = default)
     {
+        if (!_currentUserService.IsInRole(UserRole.Admin, UserRole.Doctor))
+        {
+            throw new ForbiddenException("You are not authorized to perform this action.");
+        }
+
         var appointment = await _appointmentRepository.GetWithDetailsAsync(id, cancellationToken);
         if (appointment is null)
         {
@@ -264,12 +285,8 @@ public class AppointmentService : IAppointmentService
         {
             if (appointment.Doctor == null || appointment.Doctor.UserId != _currentUserService.UserId)
             {
-                throw new ForbiddenException("You can only complete your own appointments.");
+                throw new ForbiddenException("You are not authorized to perform this action.");
             }
-        }
-        else if (!_currentUserService.IsInRole(UserRole.Admin))
-        {
-            throw new ForbiddenException("Only the assigned doctor or an administrator can complete an appointment.");
         }
 
         appointment.Complete();

@@ -124,7 +124,7 @@ public class DoctorService : IDoctorService
     {
         if (!_currentUserService.IsInRole(UserRole.Admin))
         {
-            throw new ForbiddenException("Only administrators can create doctor profiles.");
+            throw new ForbiddenException("You are not authorized to perform this action.");
         }
 
         var existingDoctor = await _doctorRepository.GetByLicenseNumberAsync(request.MedicalLicenseNumber, cancellationToken);
@@ -184,14 +184,14 @@ public class DoctorService : IDoctorService
             return null;
         }
 
-        if (_currentUserService.IsInRole(UserRole.Doctor) && doctor.UserId != _currentUserService.UserId)
+        if (!_currentUserService.IsInRole(UserRole.Admin, UserRole.Doctor))
         {
-            throw new ForbiddenException("You can only update your own doctor profile.");
+            throw new ForbiddenException("You are not authorized to perform this action.");
         }
 
-        if (_currentUserService.IsInRole(UserRole.Patient))
+        if (_currentUserService.IsInRole(UserRole.Doctor) && doctor.UserId != _currentUserService.UserId)
         {
-            throw new ForbiddenException("Patients are not permitted to update doctor profiles.");
+            throw new ForbiddenException("You are not authorized to perform this action.");
         }
 
         // Domain construction / entity property update
@@ -224,7 +224,7 @@ public class DoctorService : IDoctorService
     {
         if (!_currentUserService.IsInRole(UserRole.Admin))
         {
-            throw new ForbiddenException("Only administrators can delete doctor profiles.");
+            throw new ForbiddenException("You are not authorized to perform this action.");
         }
 
         var doctor = await _doctorRepository.GetByIdAsync(id, cancellationToken);

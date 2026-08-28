@@ -31,6 +31,11 @@ public class PatientService : IPatientService
         CreatePatientRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!_currentUserService.IsInRole(UserRole.Admin))
+        {
+            throw new ForbiddenException("You are not authorized to perform this action.");
+        }
+
         var existingPatient = await _patientRepository.GetByNationalCodeAsync(request.NationalCode, cancellationToken);
         if (existingPatient is not null)
         {
@@ -88,9 +93,14 @@ public class PatientService : IPatientService
             return null;
         }
 
+        if (!_currentUserService.IsInRole(UserRole.Admin, UserRole.Doctor, UserRole.Nurse, UserRole.Receptionist, UserRole.Patient))
+        {
+            throw new ForbiddenException("You are not authorized to perform this action.");
+        }
+
         if (_currentUserService.IsInRole(UserRole.Patient) && patient.UserId != _currentUserService.UserId)
         {
-            throw new ForbiddenException("You do not have permission to view another patient's profile.");
+            throw new ForbiddenException("You are not authorized to perform this action.");
         }
 
         var user = await _identityService.GetUserDetailsAsync(patient.UserId, cancellationToken);
@@ -100,6 +110,11 @@ public class PatientService : IPatientService
 
     public async Task<PatientResponse?> GetPatientByNationalCodeAsync(string nationalCode, CancellationToken cancellationToken = default)
     {
+        if (!_currentUserService.IsInRole(UserRole.Admin, UserRole.Doctor, UserRole.Nurse, UserRole.Receptionist))
+        {
+            throw new ForbiddenException("You are not authorized to perform this action.");
+        }
+
         var patient = await _patientRepository.GetByNationalCodeAsync(nationalCode, cancellationToken);
         if (patient is null)
         {
@@ -113,6 +128,11 @@ public class PatientService : IPatientService
 
     public async Task<IReadOnlyList<PatientResponse>> GetAllPatientsAsync(CancellationToken cancellationToken = default)
     {
+        if (!_currentUserService.IsInRole(UserRole.Admin, UserRole.Doctor, UserRole.Nurse, UserRole.Receptionist))
+        {
+            throw new ForbiddenException("You are not authorized to perform this action.");
+        }
+
         var patients = await _patientRepository.GetAllWithDetailsAsync(cancellationToken);
         if (patients.Count == 0) return Array.Empty<PatientResponse>();
 
@@ -137,14 +157,14 @@ public class PatientService : IPatientService
             return null;
         }
 
-        if (_currentUserService.IsInRole(UserRole.Patient) && patient.UserId != _currentUserService.UserId)
+        if (!_currentUserService.IsInRole(UserRole.Admin, UserRole.Patient))
         {
-            throw new ForbiddenException("You can only update your own patient profile.");
+            throw new ForbiddenException("You are not authorized to perform this action.");
         }
 
-        if (_currentUserService.IsInRole(UserRole.Doctor))
+        if (_currentUserService.IsInRole(UserRole.Patient) && patient.UserId != _currentUserService.UserId)
         {
-            throw new ForbiddenException("Doctors are not permitted to update patient profiles.");
+            throw new ForbiddenException("You are not authorized to perform this action.");
         }
 
         patient.UpdateInsuranceAndBloodGroup(request.MedicalInsuranceNumber);
@@ -165,7 +185,7 @@ public class PatientService : IPatientService
     {
         if (!_currentUserService.IsInRole(UserRole.Admin))
         {
-            throw new ForbiddenException("Only administrators can delete patient profiles.");
+            throw new ForbiddenException("You are not authorized to perform this action.");
         }
 
         var patient = await _patientRepository.GetWithDetailsAsync(id, cancellationToken);
@@ -185,6 +205,11 @@ public class PatientService : IPatientService
 
     public async Task<IReadOnlyList<PatientReportResponse>> GetPatientReportsAsync(CancellationToken cancellationToken = default)
     {
+        if (!_currentUserService.IsInRole(UserRole.Admin, UserRole.Doctor))
+        {
+            throw new ForbiddenException("You are not authorized to perform this action.");
+        }
+
         return await _patientRepository.GetPatientReportsAsync(cancellationToken);
     }
 }
