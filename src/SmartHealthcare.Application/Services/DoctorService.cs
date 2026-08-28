@@ -122,7 +122,7 @@ public class DoctorService : IDoctorService
         CreateDoctorRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (!_currentUserService.IsAdmin)
+        if (!_currentUserService.IsInRole(UserRole.Admin))
         {
             throw new ForbiddenException("Only administrators can create doctor profiles.");
         }
@@ -184,12 +184,12 @@ public class DoctorService : IDoctorService
             return null;
         }
 
-        if (_currentUserService.IsDoctor && doctor.UserId != _currentUserService.UserId)
+        if (_currentUserService.IsInRole(UserRole.Doctor) && doctor.UserId != _currentUserService.UserId)
         {
             throw new ForbiddenException("You can only update your own doctor profile.");
         }
 
-        if (_currentUserService.IsPatient)
+        if (_currentUserService.IsInRole(UserRole.Patient))
         {
             throw new ForbiddenException("Patients are not permitted to update doctor profiles.");
         }
@@ -222,7 +222,7 @@ public class DoctorService : IDoctorService
         Guid id,
         CancellationToken cancellationToken = default)
     {
-        if (!_currentUserService.IsAdmin)
+        if (!_currentUserService.IsInRole(UserRole.Admin))
         {
             throw new ForbiddenException("Only administrators can delete doctor profiles.");
         }

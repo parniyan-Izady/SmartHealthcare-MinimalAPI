@@ -4,6 +4,7 @@ using SmartHealthcare.Application.DTOs.Common;
 using SmartHealthcare.Application.Mappings.Appointment;
 using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Domain.Entities;
+using SmartHealthcare.Domain.Enums;
 using SmartHealthcare.Domain.Exceptions;
 
 namespace SmartHealthcare.Application.Services;
@@ -42,7 +43,7 @@ public class AppointmentService : IAppointmentService
 
         var effectiveQuery = query;
 
-        if (_currentUserService.IsPatient)
+        if (_currentUserService.IsInRole(UserRole.Patient))
         {
             if (!_currentUserService.UserId.HasValue)
             {
@@ -57,7 +58,7 @@ public class AppointmentService : IAppointmentService
 
             effectiveQuery = query with { PatientId = patient.Id };
         }
-        else if (_currentUserService.IsDoctor)
+        else if (_currentUserService.IsInRole(UserRole.Doctor))
         {
             if (!_currentUserService.UserId.HasValue)
             {
@@ -113,14 +114,14 @@ public class AppointmentService : IAppointmentService
             return null;
         }
 
-        if (_currentUserService.IsPatient)
+        if (_currentUserService.IsInRole(UserRole.Patient))
         {
             if (appointment.Patient == null || appointment.Patient.UserId != _currentUserService.UserId)
             {
                 throw new ForbiddenException("You do not have permission to view another patient's appointment.");
             }
         }
-        else if (_currentUserService.IsDoctor)
+        else if (_currentUserService.IsInRole(UserRole.Doctor))
         {
             if (appointment.Doctor == null || appointment.Doctor.UserId != _currentUserService.UserId)
             {
@@ -151,7 +152,7 @@ public class AppointmentService : IAppointmentService
     {
         var effectiveRequest = request;
 
-        if (_currentUserService.IsPatient)
+        if (_currentUserService.IsInRole(UserRole.Patient))
         {
             if (!_currentUserService.UserId.HasValue)
             {
@@ -167,7 +168,7 @@ public class AppointmentService : IAppointmentService
             // Enforce authenticated patient ID to prevent spoofing
             effectiveRequest = request with { PatientId = currentPatient.Id };
         }
-        else if (_currentUserService.IsDoctor)
+        else if (_currentUserService.IsInRole(UserRole.Doctor))
         {
             throw new ForbiddenException("Doctors are not permitted to book patient appointments.");
         }
@@ -227,14 +228,14 @@ public class AppointmentService : IAppointmentService
             return false;
         }
 
-        if (_currentUserService.IsPatient)
+        if (_currentUserService.IsInRole(UserRole.Patient))
         {
             if (appointment.Patient == null || appointment.Patient.UserId != _currentUserService.UserId)
             {
                 throw new ForbiddenException("You can only cancel your own appointments.");
             }
         }
-        else if (_currentUserService.IsDoctor)
+        else if (_currentUserService.IsInRole(UserRole.Doctor))
         {
             if (appointment.Doctor == null || appointment.Doctor.UserId != _currentUserService.UserId)
             {
@@ -259,14 +260,14 @@ public class AppointmentService : IAppointmentService
             return false;
         }
 
-        if (_currentUserService.IsDoctor)
+        if (_currentUserService.IsInRole(UserRole.Doctor))
         {
             if (appointment.Doctor == null || appointment.Doctor.UserId != _currentUserService.UserId)
             {
                 throw new ForbiddenException("You can only complete your own appointments.");
             }
         }
-        else if (!_currentUserService.IsAdmin)
+        else if (!_currentUserService.IsInRole(UserRole.Admin))
         {
             throw new ForbiddenException("Only the assigned doctor or an administrator can complete an appointment.");
         }

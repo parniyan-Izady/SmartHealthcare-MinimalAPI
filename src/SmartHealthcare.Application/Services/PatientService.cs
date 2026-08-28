@@ -88,7 +88,7 @@ public class PatientService : IPatientService
             return null;
         }
 
-        if (_currentUserService.IsPatient && patient.UserId != _currentUserService.UserId)
+        if (_currentUserService.IsInRole(UserRole.Patient) && patient.UserId != _currentUserService.UserId)
         {
             throw new ForbiddenException("You do not have permission to view another patient's profile.");
         }
@@ -137,12 +137,12 @@ public class PatientService : IPatientService
             return null;
         }
 
-        if (_currentUserService.IsPatient && patient.UserId != _currentUserService.UserId)
+        if (_currentUserService.IsInRole(UserRole.Patient) && patient.UserId != _currentUserService.UserId)
         {
             throw new ForbiddenException("You can only update your own patient profile.");
         }
 
-        if (_currentUserService.IsDoctor)
+        if (_currentUserService.IsInRole(UserRole.Doctor))
         {
             throw new ForbiddenException("Doctors are not permitted to update patient profiles.");
         }
@@ -163,7 +163,7 @@ public class PatientService : IPatientService
 
     public async Task<bool> DeletePatientAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        if (!_currentUserService.IsAdmin)
+        if (!_currentUserService.IsInRole(UserRole.Admin))
         {
             throw new ForbiddenException("Only administrators can delete patient profiles.");
         }

@@ -28,15 +28,20 @@ public class CurrentUserService : ICurrentUserService
         }
     }
 
-    public string? Role => User?.FindFirst(ClaimTypes.Role)?.Value
-                           ?? User?.FindFirst("role")?.Value
-                           ?? User?.FindFirst("http://schemas.microsoft.com/ws/2008/06/identity/claims/role")?.Value;
+    public UserRole? Role
+    {
+        get
+        {
+            var roleClaim = User?.FindFirst(ClaimTypes.Role)?.Value
+                            ?? User?.FindFirst("role")?.Value
+                            ?? User?.FindFirst("http://schemas.microsoft.com/ws/2008/06/identity/claims/role")?.Value;
+
+            return Enum.TryParse<UserRole>(roleClaim, true, out var role) ? role : null;
+        }
+    }
 
     public bool IsAuthenticated => User?.Identity?.IsAuthenticated ?? false;
 
-    public bool IsAdmin => string.Equals(Role, UserRole.Admin.ToString(), StringComparison.OrdinalIgnoreCase);
-
-    public bool IsDoctor => string.Equals(Role, UserRole.Doctor.ToString(), StringComparison.OrdinalIgnoreCase);
-
-    public bool IsPatient => string.Equals(Role, UserRole.Patient.ToString(), StringComparison.OrdinalIgnoreCase);
+    public bool IsInRole(params UserRole[] roles)
+        => Role.HasValue && roles.Contains(Role.Value);
 }
