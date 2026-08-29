@@ -11,7 +11,10 @@ public class RegisterRequestValidator : AbstractValidator<RegisterRequest>
         RuleFor(x => x.LastName).NotEmpty().MaximumLength(50);
         RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(100);
         RuleFor(x => x.Password).NotEmpty().MinimumLength(8);
-        RuleFor(x => x.NationalCode).NotEmpty().MaximumLength(10);
+        RuleFor(x => x.NationalCode)
+            .NotEmpty()
+            .Length(10)
+            .Matches(@"^\d{10}$");
         RuleFor(x => x.DateOfBirth).NotEmpty().LessThan(DateTime.UtcNow).WithMessage("Date of birth must be in the past.");
         RuleFor(x => x.Gender).IsInEnum();
         RuleFor(x => x.PhoneNumber).MaximumLength(20);
