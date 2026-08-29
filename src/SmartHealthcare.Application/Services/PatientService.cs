@@ -48,33 +48,34 @@ public class PatientService : IPatientService
             throw new DomainException($"Email '{request.Email}' is already registered.");
         }
 
-        var (succeeded, userId, errors) = await _identityService.CreateUserAsync(
-            request.Email,
-            request.Password,
-            request.FirstName,
-            request.LastName,
-            UserRole.Patient.ToString(),
-            request.PhoneNumber,
-            cancellationToken);
-
-        if (!succeeded)
-        {
-            var errorMsg = string.Join(", ", errors);
-            throw new DomainException($"Failed to create user account: {errorMsg}");
-        }
-
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
+            var (succeeded, userId, errors) = await _identityService.CreateUserAsync(
+                request.Email,
+                request.Password,
+                request.FirstName,
+                request.LastName,
+                UserRole.Patient.ToString(),
+                request.PhoneNumber,
+                cancellationToken);
+
+            if (!succeeded)
+            {
+                var errorMsg = string.Join(", ", errors);
+                throw new DomainException($"Failed to create user account: {errorMsg}");
+            }
+
             var patient = request.ToEntity(userId);
 
             await _patientRepository.AddAsync(patient, cancellationToken);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
             return patient.ToResponse($"{request.FirstName} {request.LastName}".Trim(), request.Email, request.PhoneNumber);
         }
         catch
         {
-            await _identityService.DeleteUserAsync(userId, cancellationToken);
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
             throw;
         }
     }

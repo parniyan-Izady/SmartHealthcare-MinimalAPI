@@ -1,5 +1,6 @@
 using SmartHealthcare.Domain.Common;
 using SmartHealthcare.Domain.Enums;
+using SmartHealthcare.Domain.Exceptions;
 
 namespace SmartHealthcare.Domain.Entities;
 
@@ -23,7 +24,7 @@ public class Appointment : BaseEntity
     {
         if (endUtc <= startUtc)
         {
-            throw new ArgumentException("Appointment end time must be after start time.");
+            throw new DomainException("Appointment end time must be after start time.");
         }
 
         PatientId = patientId;
@@ -36,12 +37,32 @@ public class Appointment : BaseEntity
 
     public void Confirm()
     {
+        if (Status == AppointmentStatus.Cancelled)
+        {
+            throw new DomainException("Cannot confirm a cancelled appointment.");
+        }
+
+        if (Status == AppointmentStatus.Completed)
+        {
+            throw new DomainException("Cannot confirm an already completed appointment.");
+        }
+
         Status = AppointmentStatus.Confirmed;
         MarkUpdated();
     }
 
     public void Cancel(string reason)
     {
+        if (Status == AppointmentStatus.Completed)
+        {
+            throw new DomainException("Cannot cancel an appointment that has already been completed.");
+        }
+
+        if (Status == AppointmentStatus.Cancelled)
+        {
+            throw new DomainException("This appointment is already cancelled.");
+        }
+
         Status = AppointmentStatus.Cancelled;
         CancellationReason = reason;
         MarkUpdated();
@@ -49,6 +70,11 @@ public class Appointment : BaseEntity
 
     public void Complete()
     {
+        if (Status == AppointmentStatus.Cancelled)
+        {
+            throw new DomainException("Cannot complete a cancelled appointment.");
+        }
+
         Status = AppointmentStatus.Completed;
         MarkUpdated();
     }

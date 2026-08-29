@@ -22,6 +22,7 @@ public class AppointmentRepository : GenericRepository<Appointment>, IAppointmen
             .Where(a => a.DoctorId == doctorId &&
                         a.AppointmentStartUtc >= startOfDay &&
                         a.AppointmentStartUtc < endOfDay &&
+                        a.Status != AppointmentStatus.Cancelled &&
                         !a.IsDeleted)
             .OrderBy(a => a.AppointmentStartUtc)
             .ToListAsync(cancellationToken);

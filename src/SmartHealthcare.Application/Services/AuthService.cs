@@ -43,36 +43,36 @@ public class AuthService : IAuthService
 
         string role = UserRole.Patient.ToString();
 
-        var (succeeded, userId, errors) = await _identityService.CreateUserAsync(
-            request.Email,
-            request.Password,
-            request.FirstName,
-            request.LastName,
-            role,
-            phoneNumber: request.PhoneNumber,
-            cancellationToken: cancellationToken);
-
-        if (!succeeded)
-        {
-            var errorList = string.Join(", ", errors);
-            throw new DomainException($"User registration failed: {errorList}");
-        }
-
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
-            var patient = request.ToEntity(userId);
+            var (succeeded, userId, errors) = await _identityService.CreateUserAsync(
+                request.Email,
+                request.Password,
+                request.FirstName,
+                request.LastName,
+                role,
+                phoneNumber: request.PhoneNumber,
+                cancellationToken: cancellationToken);
 
+            if (!succeeded)
+            {
+                var errorList = string.Join(", ", errors);
+                throw new DomainException($"User registration failed: {errorList}");
+            }
+
+            var patient = request.ToEntity(userId);
             await _patientRepository.AddAsync(patient, cancellationToken);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
+            var token = _jwtTokenGenerator.GenerateToken(userId, request.Email, request.FirstName, request.LastName, role);
+            return new AuthResponse(userId, $"{request.FirstName} {request.LastName}".Trim(), request.Email, role, token);
         }
         catch
         {
-            await _identityService.DeleteUserAsync(userId, cancellationToken);
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
             throw;
         }
-
-        var token = _jwtTokenGenerator.GenerateToken(userId, request.Email, request.FirstName, request.LastName, role);
-        return new AuthResponse(userId, $"{request.FirstName} {request.LastName}".Trim(), request.Email, role, token);
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)

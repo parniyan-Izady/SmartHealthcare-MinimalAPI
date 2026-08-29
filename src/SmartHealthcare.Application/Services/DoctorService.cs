@@ -139,27 +139,27 @@ public class DoctorService : IDoctorService
             throw new DomainException($"Email '{request.Email}' is already registered.");
         }
 
-        var (succeeded, userId, errors) = await _identityService.CreateUserAsync(
-            request.Email,
-            request.Password,
-            request.FirstName,
-            request.LastName,
-            UserRole.Doctor.ToString(),
-            phoneNumber: null,
-            cancellationToken: cancellationToken);
-
-        if (!succeeded)
-        {
-            var errorMsg = string.Join(", ", errors);
-            throw new DomainException($"Failed to create user account: {errorMsg}");
-        }
-
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
+            var (succeeded, userId, errors) = await _identityService.CreateUserAsync(
+                request.Email,
+                request.Password,
+                request.FirstName,
+                request.LastName,
+                UserRole.Doctor.ToString(),
+                phoneNumber: null,
+                cancellationToken: cancellationToken);
+
+            if (!succeeded)
+            {
+                var errorMsg = string.Join(", ", errors);
+                throw new DomainException($"Failed to create user account: {errorMsg}");
+            }
+
             var doctor = request.ToEntity(userId);
             await _doctorRepository.AddAsync(doctor, cancellationToken);
-
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
             // Invalidate default doctor list cache
             await _cacheService.RemoveAsync("doctors:paged:spec_all:q_all:act_all:p_1:sz_10:sb_LastName:so_asc", cancellationToken);
@@ -168,7 +168,7 @@ public class DoctorService : IDoctorService
         }
         catch
         {
-            await _identityService.DeleteUserAsync(userId, cancellationToken);
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
             throw;
         }
     }
