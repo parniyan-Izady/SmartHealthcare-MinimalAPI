@@ -52,14 +52,9 @@ public static class DependencyInjection
         // Security & JWT
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
 
-        // Caching (Redis Distributed Cache)
-        var redisConnectionString = configuration.GetConnectionString("Redis") ?? "localhost:6379";
-        services.AddStackExchangeRedisCache(options =>
-        {
-            options.Configuration = redisConnectionString;
-            options.InstanceName = "SmartHealthcare_";
-        });
-        services.AddSingleton<ICacheService, RedisCacheService>();
+        // In-Memory Caching
+        services.AddMemoryCache();
+        services.AddSingleton<ICacheService, MemoryCacheService>();
 
         return services;
     }
