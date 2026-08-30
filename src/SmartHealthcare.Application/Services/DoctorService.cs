@@ -230,15 +230,35 @@ public class DoctorService : IDoctorService
             return false;
         }
 
-        doctor.SoftDelete();
-        await _identityService.SetUserActiveStatusAsync(doctor.UserId, false, cancellationToken);
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            doctor.SoftDelete();
 
-        _doctorRepository.Update(doctor);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+            var identityUpdated = await _identityService.SetUserActiveStatusAsync(doctor.UserId, false, cancellationToken);
+            if (!identityUpdated)
+            {
+                throw new DomainException($"Failed to deactivate user account for doctor {id}.");
+            }
 
-        // Invalidate specific doctor cache & default list
-        await _cacheService.RemoveAsync($"doctors:id_{id}", cancellationToken);
-        await _cacheService.RemoveAsync("doctors:paged:spec_all:q_all:act_all:p_1:sz_10:sb_LastName:so_asc", cancellationToken);
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+            throw;
+        }
+
+        // Invalidate cache only after a successful commit. Cache failures must not rollback or fail the committed transaction.
+        try
+        {
+            await _cacheService.RemoveAsync($"doctors:id_{id}", cancellationToken);
+            await _cacheService.RemoveAsync("doctors:paged:spec_all:q_all:act_all:p_1:sz_10:sb_LastName:so_asc", cancellationToken);
+        }
+        catch
+        {
+            // Transient cache error ignored to protect transaction outcome
+        }
 
         return true;
     }

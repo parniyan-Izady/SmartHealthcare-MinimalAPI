@@ -162,13 +162,26 @@ public class PatientService : IPatientService
             throw new ForbiddenException("You are not authorized to perform this action.");
         }
 
-        patient.UpdateInsuranceAndBloodGroup(request.MedicalInsuranceNumber);
-        _patientRepository.Update(patient);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        if (!string.IsNullOrWhiteSpace(request.PhoneNumber))
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
         {
-            await _identityService.UpdatePhoneNumberAsync(patient.UserId, request.PhoneNumber, cancellationToken);
+            patient.UpdateInsuranceAndBloodGroup(request.MedicalInsuranceNumber);
+
+            if (!string.IsNullOrWhiteSpace(request.PhoneNumber))
+            {
+                var phoneUpdated = await _identityService.UpdatePhoneNumberAsync(patient.UserId, request.PhoneNumber, cancellationToken);
+                if (!phoneUpdated)
+                {
+                    throw new DomainException($"Failed to update phone number for patient {id}.");
+                }
+            }
+
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+            throw;
         }
 
         var user = await _identityService.GetUserDetailsAsync(patient.UserId, cancellationToken);
@@ -189,11 +202,24 @@ public class PatientService : IPatientService
             return false;
         }
 
-        patient.SoftDelete();
-        await _identityService.SetUserActiveStatusAsync(patient.UserId, false, cancellationToken);
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            patient.SoftDelete();
 
-        _patientRepository.Update(patient);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+            var statusUpdated = await _identityService.SetUserActiveStatusAsync(patient.UserId, false, cancellationToken);
+            if (!statusUpdated)
+            {
+                throw new DomainException($"Failed to deactivate user account for patient {id}.");
+            }
+
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+            throw;
+        }
 
         return true;
     }

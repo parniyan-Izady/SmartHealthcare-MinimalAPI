@@ -36,6 +36,7 @@ public static class DependencyInjection
             options.User.RequireUniqueEmail = true;
         })
         .AddEntityFrameworkStores<ApplicationDbContext>()
+        .AddUserStore<ApplicationUserStore>()
         .AddDefaultTokenProviders();
 
         services.AddScoped<IIdentityService, IdentityService>();
