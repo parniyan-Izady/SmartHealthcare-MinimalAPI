@@ -2,9 +2,9 @@ namespace SmartHealthcare.Domain.Enums;
 
 public enum UserRole
 {
+    SuperAdmin = 0,
     Admin = 1,
     Doctor = 2,
     Patient = 3,
-    Nurse = 4,
-    Receptionist = 5
+    Receptionist = 4
 }
