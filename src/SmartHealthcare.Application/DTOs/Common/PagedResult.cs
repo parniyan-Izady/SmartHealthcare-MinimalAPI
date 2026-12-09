@@ -1,4 +1,4 @@
-namespace SmartHealthcare.Application.DTOs.Common;
+namespace SmartHealthcare.Application.DTOs;
 
 public record PagedResult<T>(
     IReadOnlyList<T> Items,
