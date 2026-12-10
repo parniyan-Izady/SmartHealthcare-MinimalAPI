@@ -1,0 +1,69 @@
+@SmartHealthcare_Api_HostAddress = http://localhost:5191
+@Token = replace_with_jwt_token
+@RefreshToken = replace_with_refresh_token
+
+### Health Check (Readiness + SQL Server)
+GET {{SmartHealthcare_Api_HostAddress}}/health
+Accept: application/json
+
+### Liveness Check
+GET {{SmartHealthcare_Api_HostAddress}}/health/live
+Accept: application/json
+
+### Login (returns AccessToken + RefreshToken)
+POST {{SmartHealthcare_Api_HostAddress}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@smarthealthcare.local",
+  "password": "YourPassword123!"
+}
+
+### Refresh Access Token
+POST {{SmartHealthcare_Api_HostAddress}}/api/v1/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{RefreshToken}}"
+}
+
+### Revoke Refresh Token (Logout)
+POST {{SmartHealthcare_Api_HostAddress}}/api/v1/auth/revoke
+Authorization: Bearer {{Token}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{RefreshToken}}"
+}
+
+### Register Patient
+POST {{SmartHealthcare_Api_HostAddress}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "firstName": "Ali",
+  "lastName": "Rezaei",
+  "email": "ali.rezaei@example.com",
+  "password": "Password123!",
+  "phoneNumber": "09123456789",
+  "nationalCode": "0012345678",
+  "dateOfBirth": "1995-05-10T00:00:00Z",
+  "gender": "Male"
+}
+
+### Current User Profile
+GET {{SmartHealthcare_Api_HostAddress}}/api/v1/auth/me
+Authorization: Bearer {{Token}}
+
+### List Doctors (Public, Cached 5m)
+GET {{SmartHealthcare_Api_HostAddress}}/api/v1/doctors?page=1&pageSize=10
+Accept: application/json
+
+### Get Doctor Available Slots (Public, Cached 5m)
+GET {{SmartHealthcare_Api_HostAddress}}/api/v1/doctors/00000000-0000-0000-0000-000000000000/available-slots?date=2026-12-15
+Accept: application/json
+
+### List Appointments (Authenticated)
+GET {{SmartHealthcare_Api_HostAddress}}/api/v1/appointments?page=1&pageSize=10
+Authorization: Bearer {{Token}}
+Accept: application/json
