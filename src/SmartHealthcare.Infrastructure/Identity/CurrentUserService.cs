@@ -28,6 +28,24 @@ public class CurrentUserService : ICurrentUserService
         }
     }
 
+    public Guid? DoctorId
+    {
+        get
+        {
+            var claim = User?.FindFirst("DoctorId")?.Value;
+            return Guid.TryParse(claim, out var guid) ? guid : null;
+        }
+    }
+
+    public Guid? PatientId
+    {
+        get
+        {
+            var claim = User?.FindFirst("PatientId")?.Value;
+            return Guid.TryParse(claim, out var guid) ? guid : null;
+        }
+    }
+
     public UserRole? Role
     {
         get
@@ -43,5 +61,8 @@ public class CurrentUserService : ICurrentUserService
     public bool IsAuthenticated => User?.Identity?.IsAuthenticated ?? false;
 
     public bool IsInRole(params UserRole[] roles)
-        => Role.HasValue && roles.Contains(Role.Value);
+    {
+        if (User == null) return false;
+        return roles.Any(r => User.IsInRole(r.ToString())) || (Role.HasValue && roles.Contains(Role.Value));
+    }
 }

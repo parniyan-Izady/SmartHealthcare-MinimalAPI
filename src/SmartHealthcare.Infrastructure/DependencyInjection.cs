@@ -4,13 +4,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SmartHealthcare.Application.Common.Interfaces;
 using SmartHealthcare.Application.Repositories;
-using SmartHealthcare.Application.Services;
+using SmartHealthcare.Domain.Entities;
 using SmartHealthcare.Infrastructure.Identity;
-using SmartHealthcare.Infrastructure.Caching;
+using SmartHealthcare.Infrastructure.Persistence.Interceptors;
 using SmartHealthcare.Infrastructure.Persistence.UnitOfWork;
 using SmartHealthcare.Infrastructure.Persistence.DbContext;
 using SmartHealthcare.Infrastructure.Persistence.Repositories;
-using SmartHealthcare.Infrastructure.Security;
 
 namespace SmartHealthcare.Infrastructure;
 
@@ -21,11 +20,14 @@ public static class DependencyInjection
         var connectionString = configuration.GetConnectionString("DefaultConnection") 
             ?? "Server=localhost;Database=SmartHealthcareDb;Trusted_Connection=True;TrustServerCertificate=True;";
 
-        // EF Core Registration
-        services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseSqlServer(connectionString));
+        services.AddScoped<AuditableEntitySaveChangesInterceptor>();
 
-        // ASP.NET Core Identity Registration
+        services.AddDbContext<ApplicationDbContext>((sp, options) =>
+        {
+            options.UseSqlServer(connectionString);
+            options.AddInterceptors(sp.GetRequiredService<AuditableEntitySaveChangesInterceptor>());
+        });
+
         services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
         {
             options.Password.RequireDigit = true;
@@ -36,26 +38,23 @@ public static class DependencyInjection
             options.User.RequireUniqueEmail = true;
         })
         .AddEntityFrameworkStores<ApplicationDbContext>()
-        .AddUserStore<ApplicationUserStore>()
         .AddDefaultTokenProviders();
 
         services.AddScoped<IIdentityService, IdentityService>();
-        services.AddHttpContextAccessor();
+        services.AddScoped<ISignInService, SignInService>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
+        services.AddScoped<ApplicationDbSeeder>();
 
-        // Repositories & Unit Of Work
+        services.Configure<SmartHealthcare.Infrastructure.Services.EmailSettings>(
+            configuration.GetSection("EmailSettings"));
+        services.AddScoped<IEmailSender, SmartHealthcare.Infrastructure.Services.EmailSender>();
+        services.AddScoped<INotificationSender>(sp => sp.GetRequiredService<IEmailSender>());
+
         services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IPatientRepository, PatientRepository>();
         services.AddScoped<IDoctorRepository, DoctorRepository>();
         services.AddScoped<IAppointmentRepository, AppointmentRepository>();
-
-        // Security & JWT
-        services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
-
-        // In-Memory Caching
-        services.AddMemoryCache();
-        services.AddSingleton<ICacheService, MemoryCacheService>();
 
         return services;
     }
