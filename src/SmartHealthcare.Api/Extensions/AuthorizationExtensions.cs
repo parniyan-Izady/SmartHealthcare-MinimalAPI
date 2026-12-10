@@ -1,4 +1,4 @@
-using SmartHealthcare.Domain.Constants;
+using SmartHealthcare.Api.Auth;
 using SmartHealthcare.Domain.Enums;
 
 namespace SmartHealthcare.Api.Extensions;
@@ -9,35 +9,47 @@ public static class AuthorizationExtensions
     {
         services.AddAuthorization(options =>
         {
-            // 1. Admin Only Policy
             options.AddPolicy(AuthorizationPolicies.RequireAdmin, policy =>
-                policy.RequireRole(nameof(UserRole.Admin)));
+                policy.RequireRole(nameof(UserRole.SuperAdmin), nameof(UserRole.Admin)));
 
-            // 2. Doctor Only Policy
             options.AddPolicy(AuthorizationPolicies.RequireDoctor, policy =>
                 policy.RequireRole(nameof(UserRole.Doctor)));
 
-            // 3. Patient Only Policy
             options.AddPolicy(AuthorizationPolicies.RequirePatient, policy =>
                 policy.RequireRole(nameof(UserRole.Patient)));
 
-            // 4. Doctor or Admin Policy
             options.AddPolicy(AuthorizationPolicies.RequireDoctorOrAdmin, policy =>
-                policy.RequireRole(nameof(UserRole.Doctor), nameof(UserRole.Admin)));
+                policy.RequireRole(
+                    nameof(UserRole.SuperAdmin),
+                    nameof(UserRole.Admin),
+                    nameof(UserRole.Doctor)));
 
-            // 5. Patient or Admin Policy
             options.AddPolicy(AuthorizationPolicies.RequirePatientOrAdmin, policy =>
-                policy.RequireRole(nameof(UserRole.Patient), nameof(UserRole.Admin)));
+                policy.RequireRole(
+                    nameof(UserRole.SuperAdmin),
+                    nameof(UserRole.Admin),
+                    nameof(UserRole.Patient)));
 
-            // 6. Clinical & Hospital Staff Policy (Doctor, Nurse, Receptionist, Admin)
+            options.AddPolicy(AuthorizationPolicies.RequireReceptionOrAdmin, policy =>
+                policy.RequireRole(
+                    nameof(UserRole.SuperAdmin),
+                    nameof(UserRole.Admin),
+                    nameof(UserRole.Receptionist)));
+
+            options.AddPolicy(AuthorizationPolicies.RequireBookingRoles, policy =>
+                policy.RequireRole(
+                    nameof(UserRole.SuperAdmin),
+                    nameof(UserRole.Admin),
+                    nameof(UserRole.Patient),
+                    nameof(UserRole.Receptionist)));
+
             options.AddPolicy(AuthorizationPolicies.RequireStaff, policy =>
                 policy.RequireRole(
+                    nameof(UserRole.SuperAdmin),
+                    nameof(UserRole.Admin),
                     nameof(UserRole.Doctor),
-                    nameof(UserRole.Nurse),
-                    nameof(UserRole.Receptionist),
-                    nameof(UserRole.Admin)));
+                    nameof(UserRole.Receptionist)));
 
-            // 7. General Authenticated User Policy
             options.AddPolicy(AuthorizationPolicies.RequireAuthenticated, policy =>
                 policy.RequireAuthenticatedUser());
         });
