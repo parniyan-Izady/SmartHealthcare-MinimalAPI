@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using SmartHealthcare.Application.DTOs.Doctor;
 using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Domain.Entities;
 using SmartHealthcare.Infrastructure.Persistence.DbContext;
@@ -12,14 +11,20 @@ public class DoctorRepository : GenericRepository<Doctor>, IDoctorRepository
 
     public async Task<Doctor?> GetByLicenseNumberAsync(string licenseNumber, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(licenseNumber))
+        {
+            return null;
+        }
+
+        var trimmed = licenseNumber.Trim();
         return await _dbContext.Doctors
-            .FirstOrDefaultAsync(d => d.MedicalLicenseNumber == licenseNumber && !d.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(d => d.MedicalLicenseNumber.Value == trimmed && !d.IsDeleted, cancellationToken);
     }
 
     public async Task<Doctor?> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Doctors
-            .FirstOrDefaultAsync(d => d.UserId == userId && !d.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(d => d.IdentityUserId == userId && !d.IsDeleted, cancellationToken);
     }
 
     public async Task<Doctor?> GetWithDetailsAsync(Guid id, CancellationToken cancellationToken = default)
@@ -29,60 +34,80 @@ public class DoctorRepository : GenericRepository<Doctor>, IDoctorRepository
             .FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Doctor>> SearchBySpecialtyAsync(string specialty, CancellationToken cancellationToken = default)
+    public async Task<Doctor?> GetWithSchedulesAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Doctors
-            .Where(d => d.MedicalSpecialty.ToLower().Contains(specialty.ToLower()) && !d.IsDeleted)
-            .ToListAsync(cancellationToken);
+            .Include(d => d.Schedules.Where(s => !s.IsDeleted))
+            .FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted, cancellationToken);
+    }
+
+    public async Task<Doctor?> GetWithSchedulesAndTimeOffsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Doctors
+            .Include(d => d.Schedules.Where(s => !s.IsDeleted))
+            .Include(d => d.TimeOffs.Where(t => !t.IsDeleted))
+            .FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted, cancellationToken);
     }
 
     public async Task<(IReadOnlyList<Doctor> Items, int TotalCount)> GetPagedDoctorsAsync(
-        DoctorQuery query,
+        string? specialty,
+        string? searchTerm,
+        bool? isActive,
+        int page,
+        int pageSize,
+        string? sortBy,
+        string? sortOrder,
         CancellationToken cancellationToken = default)
     {
-        var joinedQuery = from doctor in _dbContext.Doctors.Where(d => !d.IsDeleted)
-                          join user in _dbContext.Users on doctor.UserId equals user.Id
-                          select new { Doctor = doctor, User = user };
+        var query = _dbContext.Doctors.AsQueryable();
 
-        if (!string.IsNullOrWhiteSpace(query.Specialty))
+        if (isActive.HasValue)
         {
-            var specialty = query.Specialty.ToLower();
-            joinedQuery = joinedQuery.Where(x => x.Doctor.MedicalSpecialty.ToLower().Contains(specialty));
+            query = isActive.Value
+                ? query.Where(d => !d.IsDeleted)
+                : query.Where(d => d.IsDeleted);
+        }
+        else
+        {
+            query = query.Where(d => !d.IsDeleted);
         }
 
-        if (!string.IsNullOrWhiteSpace(query.SearchTerm))
+        if (!string.IsNullOrWhiteSpace(specialty))
         {
-            var term = query.SearchTerm.ToLower();
-            joinedQuery = joinedQuery.Where(x =>
-                x.User.FirstName.ToLower().Contains(term) ||
-                x.User.LastName.ToLower().Contains(term) ||
-                x.Doctor.MedicalSpecialty.ToLower().Contains(term) ||
-                x.Doctor.MedicalLicenseNumber.ToLower().Contains(term));
+            var spec = specialty.Trim().ToLower();
+            query = query.Where(d => d.MedicalSpecialty.ToLower().Contains(spec));
         }
 
-        if (query.IsActive.HasValue)
+        if (!string.IsNullOrWhiteSpace(searchTerm))
         {
-            joinedQuery = joinedQuery.Where(x => x.User.IsActive == query.IsActive.Value);
+            var term = searchTerm.Trim().ToLower();
+            query = query.Where(d =>
+                d.FirstName.ToLower().Contains(term) ||
+                d.LastName.ToLower().Contains(term) ||
+                (d.FirstName + " " + d.LastName).ToLower().Contains(term) ||
+                d.MedicalSpecialty.ToLower().Contains(term) ||
+                d.MedicalLicenseNumber.Value.ToLower().Contains(term));
         }
 
-        bool isDescending = string.Equals(query.SortOrder, "desc", StringComparison.OrdinalIgnoreCase);
+        bool isDescending = string.Equals(sortOrder, "desc", StringComparison.OrdinalIgnoreCase);
 
-        joinedQuery = (query.SortBy?.ToLower()) switch
+        query = (sortBy?.ToLower()) switch
         {
-            "firstname" => isDescending ? joinedQuery.OrderByDescending(x => x.User.FirstName) : joinedQuery.OrderBy(x => x.User.FirstName),
-            "specialty" => isDescending ? joinedQuery.OrderByDescending(x => x.Doctor.MedicalSpecialty) : joinedQuery.OrderBy(x => x.Doctor.MedicalSpecialty),
-            "consultationfee" => isDescending ? joinedQuery.OrderByDescending(x => x.Doctor.ConsultationFee) : joinedQuery.OrderBy(x => x.Doctor.ConsultationFee),
-            _ => isDescending ? joinedQuery.OrderByDescending(x => x.User.LastName) : joinedQuery.OrderBy(x => x.User.LastName),
+            "lastname" => isDescending
+                ? query.OrderByDescending(d => d.LastName).ThenByDescending(d => d.FirstName)
+                : query.OrderBy(d => d.LastName).ThenBy(d => d.FirstName),
+            "firstname" => isDescending
+                ? query.OrderByDescending(d => d.FirstName).ThenByDescending(d => d.LastName)
+                : query.OrderBy(d => d.FirstName).ThenBy(d => d.LastName),
+            "specialty" => isDescending ? query.OrderByDescending(d => d.MedicalSpecialty) : query.OrderBy(d => d.MedicalSpecialty),
+            "consultationfee" => isDescending ? query.OrderByDescending(d => d.ConsultationFee) : query.OrderBy(d => d.ConsultationFee),
+            _ => isDescending ? query.OrderByDescending(d => d.CreatedAtUtc) : query.OrderBy(d => d.CreatedAtUtc),
         };
 
-        int pageNumber = query.Page > 0 ? query.Page : 1;
-        int size = query.PageSize > 0 ? query.PageSize : 10;
-
-        var totalCount = await joinedQuery.CountAsync(cancellationToken);
-        var items = await joinedQuery
-            .Skip((pageNumber - 1) * size)
-            .Take(size)
-            .Select(x => x.Doctor)
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);

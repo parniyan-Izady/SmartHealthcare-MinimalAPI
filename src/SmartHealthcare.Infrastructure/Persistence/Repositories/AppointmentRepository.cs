@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using SmartHealthcare.Application.DTOs.Appointment;
 using SmartHealthcare.Application.Repositories;
 using SmartHealthcare.Domain.Entities;
 using SmartHealthcare.Domain.Enums;
@@ -22,7 +21,6 @@ public class AppointmentRepository : GenericRepository<Appointment>, IAppointmen
             .Where(a => a.DoctorId == doctorId &&
                         a.AppointmentStartUtc >= startOfDay &&
                         a.AppointmentStartUtc < endOfDay &&
-                        a.Status != AppointmentStatus.Cancelled &&
                         !a.IsDeleted)
             .OrderBy(a => a.AppointmentStartUtc)
             .ToListAsync(cancellationToken);
@@ -37,54 +35,61 @@ public class AppointmentRepository : GenericRepository<Appointment>, IAppointmen
     }
 
     public async Task<(IReadOnlyList<Appointment> Items, int TotalCount)> GetPagedAppointmentsAsync(
-        AppointmentQuery query,
+        Guid? doctorId,
+        Guid? patientId,
+        string? status,
+        DateTime? fromDateUtc,
+        DateTime? toDateUtc,
+        int page,
+        int pageSize,
+        string? sortBy,
+        string? sortOrder,
         CancellationToken cancellationToken = default)
     {
-        var dbQuery = _dbContext.Appointments
+        var query = _dbContext.Appointments
             .Include(a => a.Patient)
             .Include(a => a.Doctor)
             .Where(a => !a.IsDeleted);
 
-        if (query.DoctorId.HasValue)
+        if (doctorId.HasValue)
         {
-            dbQuery = dbQuery.Where(a => a.DoctorId == query.DoctorId.Value);
+            query = query.Where(a => a.DoctorId == doctorId.Value);
         }
 
-        if (query.PatientId.HasValue)
+        if (patientId.HasValue)
         {
-            dbQuery = dbQuery.Where(a => a.PatientId == query.PatientId.Value);
+            query = query.Where(a => a.PatientId == patientId.Value);
         }
 
-        if (!string.IsNullOrWhiteSpace(query.Status) && Enum.TryParse<AppointmentStatus>(query.Status, true, out var parsedStatus))
+        if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<AppointmentStatus>(status, true, out var parsedStatus))
         {
-            dbQuery = dbQuery.Where(a => a.Status == parsedStatus);
+            query = query.Where(a => a.Status == parsedStatus);
         }
 
-        if (query.FromDateUtc.HasValue)
+        if (fromDateUtc.HasValue)
         {
-            dbQuery = dbQuery.Where(a => a.AppointmentStartUtc >= query.FromDateUtc.Value);
+            var startInclusive = fromDateUtc.Value.Date;
+            query = query.Where(a => a.AppointmentStartUtc >= startInclusive);
         }
 
-        if (query.ToDateUtc.HasValue)
+        if (toDateUtc.HasValue)
         {
-            dbQuery = dbQuery.Where(a => a.AppointmentEndUtc <= query.ToDateUtc.Value);
+            var endExclusive = toDateUtc.Value.Date.AddDays(1);
+            query = query.Where(a => a.AppointmentStartUtc < endExclusive);
         }
 
-        bool isDescending = string.Equals(query.SortOrder, "desc", StringComparison.OrdinalIgnoreCase);
+        bool isDescending = string.Equals(sortOrder, "desc", StringComparison.OrdinalIgnoreCase);
 
-        dbQuery = (query.SortBy?.ToLower()) switch
+        query = (sortBy?.ToLower()) switch
         {
-            "status" => isDescending ? dbQuery.OrderByDescending(a => a.Status) : dbQuery.OrderBy(a => a.Status),
-            _ => isDescending ? dbQuery.OrderByDescending(a => a.AppointmentStartUtc) : dbQuery.OrderBy(a => a.AppointmentStartUtc),
+            "status" => isDescending ? query.OrderByDescending(a => a.Status) : query.OrderBy(a => a.Status),
+            _ => isDescending ? query.OrderByDescending(a => a.AppointmentStartUtc) : query.OrderBy(a => a.AppointmentStartUtc),
         };
 
-        int pageNumber = query.Page > 0 ? query.Page : 1;
-        int size = query.PageSize > 0 ? query.PageSize : 10;
-
-        var totalCount = await dbQuery.CountAsync(cancellationToken);
-        var items = await dbQuery
-            .Skip((pageNumber - 1) * size)
-            .Take(size)
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);
